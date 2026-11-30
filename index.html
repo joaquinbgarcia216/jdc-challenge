@@ -57,6 +57,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .btn.small { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
 .btn.danger { color: var(--bad); }
 .btn:disabled { opacity: .4; cursor: default; }
+/* No double-tap zoom anywhere (quick taps on squares and number pads were zooming iPhones in). Pinch zoom still works. */
+html, button, a, label, summary { touch-action: manipulation; }
 input[type=text], input[type=password], textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); color: var(--ink); font: 16px var(--mono); padding: 12px; border-radius: 10px; }
 textarea { min-height: 90px; font-size: 13px; resize: vertical; }
 
