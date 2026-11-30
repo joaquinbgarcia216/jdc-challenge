@@ -185,6 +185,7 @@ form.ans input:disabled { opacity: .5; }
 .sdkpad button { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; font: 700 18px var(--mono); padding: 10px 0; cursor: pointer; }
 .sdkpad button.used { opacity: .3; }
 .sdkpad .wide { grid-column: span 3; font: 600 14px var(--body); }
+.sdkpad .sdkreset { grid-column: 1 / -1; color: var(--muted); }
 .sdkpad.noting button:not(.wide) { border-color: var(--signal); color: var(--signal); font-size: 15px; }
 .sdkpad .wide[aria-pressed="true"] { background: var(--signal); color: #1a1206; border-color: var(--signal); }
 .sdk:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
@@ -1313,6 +1314,17 @@ function mountSudoku(card, p, opts = {}) {
   const erase = el('button', 'wide', 'Erase'); erase.type = 'button'; erase.onclick = () => put(0);
   const und = el('button', 'wide', 'Undo'); und.type = 'button'; und.onclick = () => doUndo();
   pad.append(noteBtn, erase, und);
+  // Reset: clears every number and note you've entered (starting numbers stay). Undo brings it all back.
+  const resetBtn = el('button', 'wide sdkreset', 'Reset puzzle'); resetBtn.type = 'button'; let resetArmed = null;
+  resetBtn.onclick = () => {
+    if (isDone()) return;
+    const touched = []; for (let i = 0; i < 81; i++) if (givens[i] === '0' && (vals[i] || notes[i])) touched.push([i, vals[i], notes[i]]);
+    if (!touched.length) return;
+    if (!resetArmed) { resetBtn.textContent = 'Sure? This clears everything you’ve entered'; resetArmed = setTimeout(() => { resetArmed = null; resetBtn.textContent = 'Reset puzzle'; }, 3500); return; }
+    clearTimeout(resetArmed); resetArmed = null; resetBtn.textContent = 'Reset puzzle';
+    touched.forEach(([i]) => { vals[i] = 0; notes[i] = 0; }); sel = -1; commit(touched);
+  };
+  pad.appendChild(resetBtn);
 
   const peers = i => { const r = Math.floor(i / 9), c = i % 9, br = r - r % 3, bc = c - c % 3; const s = new Set(); for (let k = 0; k < 9; k++) { s.add(r * 9 + k); s.add(k * 9 + c); s.add((br + Math.floor(k / 3)) * 9 + bc + k % 3); } s.delete(i); return s; };
   const conflict = i => vals[i] && [...peers(i)].some(j => vals[j] === vals[i]);
