@@ -312,6 +312,25 @@ form.ans input:disabled { opacity: .5; }
 .slclue.met { fill: #9aa0ab; }
 .slclue.over { fill: #d2453b; }
 .sltools { gap: 8px; }
+.luwrap { background: #fbfaf7; border-radius: 12px; padding: 6px; }
+.luwrap.dim { opacity: .45; }
+.luboard, .lumini { display: grid; gap: 2px; background: #c9c4b8; border: 2px solid #c9c4b8; border-radius: 6px; overflow: hidden; }
+.lucell { aspect-ratio: 1; min-width: 0; min-height: 0; overflow: hidden; position: relative; display: grid; place-items: center; border: 0; padding: 0; background: #fbfaf7; color: #fff; font: 700 clamp(14px, 4.4vw, 20px) var(--display); cursor: pointer; transition: background .15s; }
+.lucell.blk { background: #1d2230; cursor: default; }
+.lucell.blk.met { color: #6b7080; } .lucell.blk.over { color: #ff7a6e; }
+.lucell.lit { background: #fff1a8; }
+.lucell.won.lit { background: #ffe680; }
+.lubulb { width: 62%; height: 62%; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fffbe0, #ffcc33 55%, #e6a100); box-shadow: 0 0 8px 2px rgba(255, 196, 0, .65); }
+.lubulb.bad { background: radial-gradient(circle at 35% 35%, #ffe0dc, #ff6b5b 55%, #c0392b); box-shadow: 0 0 8px 2px rgba(255, 90, 70, .7); }
+.ludot { width: 18%; height: 18%; border-radius: 50%; background: #8a8f9c; }
+.lucell.want { box-shadow: inset 0 0 0 3px #f07f12; animation: luglow 1.2s ease-in-out infinite; }
+.lucell.focus { box-shadow: inset 0 0 0 3px #2c5be0; }
+.lucell.want.focus { box-shadow: inset 0 0 0 3px #f07f12; }
+@keyframes luglow { 50% { box-shadow: inset 0 0 0 3px rgba(240,127,18,.3); } }
+@media (prefers-reduced-motion: reduce) { .lucell.want { animation: none; } }
+.lumini { width: 100%; max-width: 74px; gap: 1px; border-width: 1px; }
+.lumini .lucell { font-size: 11px; cursor: default; }
+.lumini .lubulb { box-shadow: 0 0 4px 1px rgba(255, 196, 0, .6); }
 .mstips { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; display: flex; flex-direction: column; gap: 2px; }
 .msgrid { display: flex; flex-direction: column; gap: 4px; }
 .mstable { display: grid; gap: 4px; }
@@ -538,7 +557,7 @@ const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 const RANK_PTS = [5, 3, 2, 1];   // 1st..4th on each puzzle
 const FINISH_PTS = 1;            // any later solve
 const POLL_MS = 12000;
-const TYPE_LABEL = { nonogram: 'Nonogram', riddle: 'Riddle', sudoku: 'Sudoku', wordsearch: 'Word search', findit: 'Find it', spotdiff: 'Spot the difference', minesweeper: 'Minesweeper', story: 'Story', logic: 'Logic grid', maze: 'Maze', connections: 'Connections', document: 'Document', slitherlink: 'Slitherlink', magicsquare: 'Magic square' };
+const TYPE_LABEL = { nonogram: 'Nonogram', riddle: 'Riddle', sudoku: 'Sudoku', wordsearch: 'Word search', findit: 'Find it', spotdiff: 'Spot the difference', minesweeper: 'Minesweeper', story: 'Story', logic: 'Logic grid', maze: 'Maze', connections: 'Connections', document: 'Document', slitherlink: 'Slitherlink', magicsquare: 'Magic square', lightup: 'Light Up' };
 const TRIES_TYPES = new Set(['riddle', 'findit', 'spotdiff', 'minesweeper', 'story', 'logic', 'document', 'magicsquare']);
 const FAIL_WORDS = { minesweeper: ['boom', 'booms'], story: ['fail', 'fails'], maze: ['death', 'deaths'], connections: ['mistake', 'mistakes'] };   // types where attempts are failures, not guesses   // puzzle types where wrong attempts count
 const AV_COLORS = ['#ff9d3c', '#5fd4a0', '#7fb2ff', '#f5c84c', '#ff7eb6', '#b59cff', '#5fd0e0', '#d9925b'];
@@ -808,7 +827,7 @@ function renderToday() {
       };
       g.append(go, gm); card.appendChild(g);
     } else {
-      const mount = { nonogram: mountNonogram, riddle: mountRiddle, sudoku: mountSudoku, wordsearch: mountWordsearch, findit: mountFindit, spotdiff: mountSpotdiff, minesweeper: mountMinesweeper, story: mountStory, logic: mountLogic, maze: mountMaze, connections: mountConnections, document: mountDocument, slitherlink: mountSlitherlink, magicsquare: mountMagicSquare }[p.type];
+      const mount = { nonogram: mountNonogram, riddle: mountRiddle, sudoku: mountSudoku, wordsearch: mountWordsearch, findit: mountFindit, spotdiff: mountSpotdiff, minesweeper: mountMinesweeper, story: mountStory, logic: mountLogic, maze: mountMaze, connections: mountConnections, document: mountDocument, slitherlink: mountSlitherlink, magicsquare: mountMagicSquare, lightup: mountLightUp }[p.type];
       if (mount) { const gl = guestCluebook(p); if (gl) card.appendChild(gl); mount(card, p); } else card.appendChild(el('p', 'sub', 'This puzzle type needs an app update. Refresh the page, or tell Joaquin.'));
     }
     const side = el('div', 'card'); side.id = 'todaySide'; v.appendChild(side);
@@ -1136,6 +1155,7 @@ function renderPreview(panel, p) {
   else if (p.type === 'document') mountDocument(body, p, { preview: true });
   else if (p.type === 'slitherlink') mountSlitherlink(body, p, { preview: true });
   else if (p.type === 'magicsquare') mountMagicSquare(body, p, { preview: true });
+  else if (p.type === 'lightup') mountLightUp(body, p, { preview: true });
   else if (p.type === 'riddle') {
     const cfg = p.config || {};
     if (cfg.brief) body.appendChild(el('p', 'sub', cfg.brief));
@@ -1424,6 +1444,181 @@ function guestCluebook(p, opts = {}) {
   a.href = (c.guestLink && c.guestLink.url) || CLUEBOOK_URL; a.target = '_blank'; a.rel = 'noopener';
   box.append(opts.preview ? 'Guests see this (challengers don’t): ' : 'Not a challenger? This puzzle needs the Cluebook: ', a);
   return box;
+}
+
+/* ---------- light up ---------- */
+// grid: '.' white, '#' black, '0'-'4' black with a number. state per cell: 0 empty, 1 bulb, 2 dot ("no bulb here").
+function luGeom(R, C, grid) {
+  const sees = {}, nb = [];
+  for (let i = 0; i < R * C; i++) {
+    const r = Math.floor(i / C), c = i % C;
+    nb.push([[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].filter(([a, b]) => a >= 0 && a < R && b >= 0 && b < C).map(([a, b]) => a * C + b));
+    if (grid[i] !== '.') continue;
+    const out = [];
+    for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { let a = r + dr, b = c + dc; while (a >= 0 && a < R && b >= 0 && b < C && grid[a * C + b] === '.') { out.push(a * C + b); a += dr; b += dc; } }
+    sees[i] = out;
+  }
+  return { R, C, grid, sees, nb };
+}
+function luStatus(g, st) {
+  const lit = new Set(), clash = new Set();
+  for (let i = 0; i < g.R * g.C; i++) if (st[i] === 1) { lit.add(i); g.sees[i].forEach(j => { lit.add(j); if (st[j] === 1) { clash.add(i); clash.add(j); } }); }
+  const nums = {};
+  for (let i = 0; i < g.R * g.C; i++) if ('01234'.includes(g.grid[i])) { const n = +g.grid[i], on = g.nb[i].filter(j => st[j] === 1).length, free = g.nb[i].filter(j => g.grid[j] === '.' && st[j] === 0).length; nums[i] = on > n ? 'over' : on === n ? 'met' : on + free < n ? 'over' : ''; }
+  const whites = [...Array(g.R * g.C).keys()].filter(i => g.grid[i] === '.');
+  const solved = !clash.size && whites.every(i => lit.has(i)) && Object.keys(nums).every(i => g.nb[i].filter(j => st[j] === 1).length === +g.grid[i]);
+  return { lit, clash, nums, solved, dark: whites.filter(i => !lit.has(i)).length };
+}
+function luMini(R, C, grid, bulbs, opts = {}) {
+  const g = luGeom(R, C, grid), st = Array(R * C).fill(0); bulbs.forEach(i => st[i] = 1);
+  const s = luStatus(g, st), box = el('div', 'lumini'); box.style.gridTemplateColumns = `repeat(${C}, 1fr)`;
+  for (let i = 0; i < R * C; i++) {
+    const ch = grid[i], d = el('div', 'lucell' + (ch !== '.' ? ' blk' : s.lit.has(i) ? ' lit' : ''));
+    if ('01234'.includes(ch)) d.textContent = ch;
+    if (st[i] === 1) d.appendChild(el('span', 'lubulb' + (s.clash.has(i) ? ' bad' : '')));
+    box.appendChild(d);
+  }
+  return box;
+}
+function luRulesCard() {
+  const box = el('div', 'slcard');
+  const rule = (n, title, items) => { const r = el('div', 'slrule'); r.appendChild(el('h4', null, `${n}. ${title}`)); const row = el('div', 'slexamples'); items.forEach(([m, ok, cap]) => { const f = el('figure', ok ? 'ok' : 'bad'); f.append(m, el('figcaption', null, (ok ? '✓ ' : '✗ ') + cap)); row.appendChild(f); }); r.appendChild(row); return r; };
+  box.append(
+    rule(1, 'Light every white square', [[luMini(3, 3, '..#....#.', [1, 5]), true, 'All lit'], [luMini(3, 3, '..#....#.', [1]), false, 'Dark squares'], [luMini(3, 3, '.#.......', [0, 8]), true, 'Walls stop light']]),
+    rule(2, 'Bulbs can’t see each other', [[luMini(3, 3, '...#.....', [0, 6]), false, 'Same column'], [luMini(3, 3, '...#.....', [0, 7, 5]), true, 'Wall between'], [luMini(3, 3, '.........', [0, 2]), false, 'Same row']]),
+    rule(3, 'Numbers count touching bulbs', [[luMini(3, 3, '....2....', [1, 3]), true, '2 bulbs'], [luMini(3, 3, '....0....', []), true, '0 = none'], [luMini(3, 3, '....1....', [1, 7]), false, 'Too many']]),
+  );
+  box.appendChild(el('p', 'legend', 'Tap a square once for a bulb, twice for a dot (“no bulb here”), three times to clear it. Bulbs light their whole row and column until a black square.'));
+  return box;
+}
+function mountLightUp(card, p, opts = {}) {
+  const cfg = p.config || {};
+  const rounds = [cfg.tutorial, cfg.main || cfg].filter(x => x && x.grid);
+  const two = rounds.length > 1, steps = two ? (rounds[0].steps || []) : [];
+  const LK = (opts.preview ? 'jdc-lu-preview-' : 'jdc-lu-') + p.id;
+  let saved = {}; if (!opts.preview) { try { saved = JSON.parse(store.get(LK) || '{}') || {}; } catch (e) { saved = {}; } }
+  const states = rounds.map((rd, i) => { const n = rd.rows * rd.cols, s = saved.s && saved.s[i]; return Array.isArray(s) && s.length === n ? s.map((x, k) => rd.grid[k] === '.' && (x === 1 || x === 2) ? x : 0) : Array(n).fill(0); });
+  let gstep = typeof saved.g === 'number' ? saved.g : -1;
+  let round = two && !saved.t ? 0 : rounds.length - 1;
+  if (typeof saved.r === 'number' && saved.r < rounds.length && (saved.r === 0 || saved.t)) round = saved.r;
+  let undo = rounds.map(() => []), previewDone = false, sending = false, lastSent = '', advancing = null, nudge = '', armed = false, msg = '';
+  const save = () => { if (!opts.preview) store.set(LK, JSON.stringify({ s: states, r: round, t: !!saved.t, g: gstep })); };
+  const isDone = () => opts.preview ? previewDone : !!solvedState(p, opts);
+  const guiding = () => two && round === 0 && steps.length && !saved.t && gstep < steps.length;
+  const doneHere = () => round === rounds.length - 1 ? isDone() : !!saved.t;
+
+  if (cfg.brief) card.appendChild(el('p', 'sub', cfg.brief));
+  const tabs = el('div', 'seg sltabs'); tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', 'Round');
+  const tabBtns = rounds.map((rd, i) => { const b = el('button', null, two ? (i === 0 ? 'Round 1 · Tutorial' : 'Round 2') : 'Puzzle'); b.type = 'button'; b.onclick = () => go(i); tabs.appendChild(b); return b; });
+  if (two) card.appendChild(tabs);
+  const guide = el('div', 'slguidebox'); guide.setAttribute('aria-live', 'polite'); card.appendChild(guide);
+  const rules = el('details', 'slrules'); rules.appendChild(el('summary', null, 'How to play')); rules.appendChild(luRulesCard()); card.appendChild(rules);
+  const status = el('div', 'meta'); card.appendChild(status);
+  const boardBox = el('div', 'luwrap'); card.appendChild(boardBox);
+  const tools = el('div', 'row sltools');
+  const und = el('button', 'btn small', 'Undo'); und.type = 'button';
+  const clr = el('button', 'btn small', 'Clear'); clr.type = 'button';
+  tools.append(und, clr); card.appendChild(tools);
+  const msgEl = el('p', 'msg'); card.appendChild(msgEl);
+  const next = el('div', 'slnext'); next.hidden = true; card.appendChild(next);
+  const w = winCard('Lights on'); card.appendChild(w.win);
+
+  let g, st, cells;
+  function build() {
+    const rd = rounds[round]; g = luGeom(rd.rows, rd.cols, rd.grid); st = states[round];
+    const board = el('div', 'luboard'); board.style.gridTemplateColumns = `repeat(${g.C}, minmax(0, 1fr))`;
+    board.setAttribute('aria-label', `Light Up board, ${g.R} by ${g.C}`);
+    cells = [];
+    for (let i = 0; i < g.R * g.C; i++) {
+      const ch = g.grid[i], b = el(ch === '.' ? 'button' : 'div', 'lucell' + (ch !== '.' ? ' blk' : ''));
+      if (ch === '.') { b.type = 'button'; b.onclick = () => tap(i); } else if (ch !== '#') b.textContent = ch;
+      board.appendChild(b); cells.push(b);
+    }
+    boardBox.replaceChildren(board);
+  }
+  function tap(i) {
+    if (doneHere() || (guiding() && gstep < 0)) return;
+    if (guiding()) {
+      const s = steps[gstep], want = s.bulbs.includes(i) ? 1 : s.dots.includes(i) ? 2 : 0;
+      if (!want) { nudge = 'Not that one. Tap one of the glowing squares.'; return draw(); }
+      if (st[i] === want) return;
+      nudge = ''; undo[round].push([i, st[i]]); st[i] = want === 1 ? 1 : st[i] === 1 ? 2 : 1;   // a dot still takes two taps, like the real game
+      save(); draw(); check(); return;
+    }
+    undo[round].push([i, st[i]]); st[i] = (st[i] + 1) % 3; msg = ''; save(); draw(); check();
+  }
+  und.onclick = () => { const u = undo[round].pop(); if (!u || doneHere()) return; st[u[0]] = u[1]; msg = ''; save(); draw(); };
+  clr.onclick = () => {
+    if (doneHere() || !st.some(x => x)) return;
+    if (!armed) { armed = true; clr.textContent = 'Sure? Clear all'; setTimeout(() => { armed = false; draw(); }, 3000); return; }
+    armed = false; undo[round].push(...st.map((x, i) => [i, x]).filter(([, x]) => x)); st.fill(0); msg = ''; save(); draw();
+  };
+  function go(i) { if (i === round || (i > 0 && two && !saved.t && !isDone())) return; round = i; msg = ''; save(); build(); draw(); }
+  const stepDone = s => s.bulbs.every(i => st[i] === 1) && s.dots.every(i => st[i] === 2);
+  function setStep(n) { gstep = n; nudge = ''; save(); draw(); }
+  function showMe() {
+    const s = steps[gstep]; if (!s) return;
+    const ch = []; s.bulbs.forEach(i => { if (st[i] !== 1) { ch.push([i, st[i]]); st[i] = 1; } }); s.dots.forEach(i => { if (st[i] !== 2) { ch.push([i, st[i]]); st[i] = 2; } });
+    if (ch.length) undo[round].push(...ch); save(); draw(); check();
+  }
+  function drawGuide(stat) {
+    guide.hidden = !guiding(); cells.forEach(c => c.classList.remove('want', 'focus'));
+    if (!guiding()) return;
+    if (gstep < 0) {
+      const b = el('button', 'btn primary', 'Walk me through it'); b.type = 'button'; b.onclick = () => setStep(0);
+      const skip = el('button', 'btn small', 'I know how to play'); skip.type = 'button'; skip.onclick = () => setStep(steps.length);
+      const btns = el('div', 'row wrap slguidebtns'); btns.append(b, skip);
+      guide.replaceChildren(el('p', 'eyebrow', 'The rules'), luRulesCard(), btns); return;
+    }
+    const s = steps[gstep], done = stepDone(s);
+    const head = el('div', 'row between'), pips = el('div', 'slpips'); steps.forEach((_, i) => pips.appendChild(el('span', i < gstep ? 'done' : i === gstep ? 'now' : '')));
+    head.append(el('p', 'eyebrow', `Step ${gstep + 1} of ${steps.length}`), pips);
+    const btns = el('div', 'row wrap slguidebtns');
+    const back = el('button', 'btn small', 'Back'); back.type = 'button'; back.disabled = gstep === 0; back.onclick = () => setStep(gstep - 1);
+    const show = el('button', 'btn small', 'Show me'); show.type = 'button'; show.onclick = showMe; show.disabled = done;
+    btns.append(back, show);
+    if (gstep < steps.length - 1) { const nx = el('button', 'btn small' + (done ? ' primary' : ''), done ? 'Next' : 'Next 🔒'); nx.type = 'button'; nx.disabled = !done; nx.onclick = () => { if (stepDone(steps[gstep])) setStep(gstep + 1); }; btns.appendChild(nx); }
+    const want = [s.bulbs.length ? `${s.bulbs.length} bulb${s.bulbs.length === 1 ? '' : 's'}` : '', s.dots.length ? `${s.dots.length} dot${s.dots.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ');
+    guide.replaceChildren(head, el('h4', null, s.title), el('p', null, s.text),
+      el('p', 'legend slwant' + (done ? ' ok' : nudge ? ' bad' : ''), done ? (gstep === steps.length - 1 ? '✓ Board lit.' : '✓ Nice. That’s the step.') : nudge || `Do this step to continue. Glowing on the board: ${want}.`), btns);
+    [...s.bulbs, ...s.dots].forEach(i => { if (!((s.bulbs.includes(i) && st[i] === 1) || (s.dots.includes(i) && st[i] === 2))) cells[i].classList.add('want'); });
+    (s.focus || []).forEach(i => cells[i].classList.add('focus'));
+  }
+  function draw() {
+    const s = luStatus(g, st), done = doneHere();
+    cells.forEach((c, i) => {
+      if (g.grid[i] !== '.') { c.className = 'lucell blk' + (s.nums[i] ? ' ' + s.nums[i] : ''); return; }
+      c.className = 'lucell' + (s.lit.has(i) ? ' lit' : '') + (done ? ' won' : '');
+      c.replaceChildren(); if (st[i] === 1) c.appendChild(el('span', 'lubulb' + (s.clash.has(i) ? ' bad' : ''))); else if (st[i] === 2) c.appendChild(el('span', 'ludot'));
+      c.setAttribute('aria-label', `Row ${Math.floor(i / g.C) + 1}, column ${i % g.C + 1}: ${st[i] === 1 ? 'bulb' : st[i] === 2 ? 'no bulb' : 'empty'}${s.lit.has(i) ? ', lit' : ''}`);
+    });
+    tabBtns.forEach((b, i) => { b.setAttribute('aria-pressed', String(i === round)); b.disabled = i > 0 && two && !saved.t && !isDone(); });
+    rules.hidden = guiding();
+    drawGuide(s);
+    if (!sending) status.replaceChildren(el('span', null, done ? 'All lit' : `${s.dark} dark square${s.dark === 1 ? '' : 's'} left`), guiding() ? el('span', 'legend', 'Tap the glowing squares') : el('span', 'legend', 'Tap: bulb → dot → clear'));
+    boardBox.classList.toggle('dim', guiding() && gstep < 0);
+    tools.hidden = done; clr.hidden = guiding(); und.disabled = !undo[round].length; if (!armed) clr.textContent = 'Clear';
+    msgEl.className = 'msg' + (msg ? ' bad' : ''); msgEl.textContent = msg;
+    const tutDone = two && round === 0 && saved.t;
+    next.hidden = !tutDone;
+    if (tutDone) { const b = el('button', 'btn primary', 'Start Round 2'); b.type = 'button'; b.onclick = () => go(rounds.length - 1); next.replaceChildren(el('p', null, `Lights on. Round 2 is ${rounds[rounds.length - 1].rows}×${rounds[rounds.length - 1].cols} with far fewer numbers. Same rules.`), b); }
+    w.win.hidden = !(round === rounds.length - 1 && isDone());
+    if (!w.win.hidden) fillWin(w, p, opts, previewDone);
+  }
+  async function check() {
+    if (guiding() && gstep >= 0 && stepDone(steps[gstep]) && gstep < steps.length - 1 && !advancing)
+      advancing = setTimeout(() => { advancing = null; if (guiding() && stepDone(steps[gstep])) setStep(gstep + 1); }, 900);
+    if (!luStatus(g, st).solved) return;
+    if (two && round === 0) { saved.t = true; gstep = steps.length; save(); draw(); return; }
+    const bulbs = st.map(x => x === 1 ? 1 : 0).join('');
+    if (opts.preview) { if (!cfg.previewSolution || bulbs === cfg.previewSolution) previewDone = true; return draw(); }
+    if (!S.me || sending || bulbs === lastSent || isDone()) return;
+    sending = true; lastSent = bulbs; status.replaceChildren(el('span', null, 'Checking with the server…'));
+    try { const res = await rpc('submit_solution', { p_token: token, p_puzzle: p.id, p_answer: { bulbs } }); msg = res.correct ? '' : 'That doesn’t match. Refresh and tell Joaquin if this keeps happening.'; }
+    catch (e) { msg = e.message; }
+    sending = false; await refresh(); draw();
+  }
+  build(); card._sync = draw; draw(); check();
 }
 
 /* ---------- magic square ---------- */
@@ -3744,7 +3939,7 @@ function bootPreview(P) {
   const r = el('div', 'row wrap'); r.append(el('span', 'chip live', (TYPE_LABEL[P.type] || P.type) + ' · preview'), el('span', 'legend', 'Exactly how challengers will see it. Nothing is recorded.'));
   v.append(r, el('h2', null, P.title));
   const card = el('div', 'card'); card.id = 'player'; v.appendChild(card);
-  const mount = { nonogram: mountNonogram, sudoku: mountSudoku, wordsearch: mountWordsearch, findit: mountFindit, spotdiff: mountSpotdiff, minesweeper: mountMinesweeper, story: mountStory, logic: mountLogic, maze: mountMaze, connections: mountConnections, document: mountDocument, slitherlink: mountSlitherlink, magicsquare: mountMagicSquare }[P.type];
+  const mount = { nonogram: mountNonogram, sudoku: mountSudoku, wordsearch: mountWordsearch, findit: mountFindit, spotdiff: mountSpotdiff, minesweeper: mountMinesweeper, story: mountStory, logic: mountLogic, maze: mountMaze, connections: mountConnections, document: mountDocument, slitherlink: mountSlitherlink, magicsquare: mountMagicSquare, lightup: mountLightUp }[P.type];
   if (mount) { store.set('jdc-nono-preview-' + P.id, null); const gl = guestCluebook(P, { preview: true }); if (gl) card.appendChild(gl); mount(card, P, { preview: true }); }
   else card.appendChild(el('p', 'sub', 'No preview for this puzzle type yet.'));
   const again = el('button', 'btn small', 'Start over'); again.type = 'button'; again.onclick = () => bootPreview(P);
