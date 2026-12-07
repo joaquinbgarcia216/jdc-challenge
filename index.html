@@ -313,6 +313,19 @@ form.ans input:disabled { opacity: .5; }
 .slclue.over { fill: #d2453b; }
 .sltools { gap: 8px; }
 .luwrap { background: #fbfaf7; border-radius: 12px; padding: 6px; }
+.tgboard { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 12px; }
+.tgarea { fill: #fbfaf7; } .tgtray { fill: #ece8de; }
+.tgsil { fill: #1d2230; }
+.tgghost { fill: none; stroke: rgba(255,255,255,.35); stroke-width: .03; stroke-dasharray: .08 .06; }
+.tgghost.now { stroke: #f07f12; stroke-width: .06; stroke-dasharray: none; animation: tgglow 1.2s ease-in-out infinite; }
+.tgghost.gone { stroke: none; }
+@keyframes tgglow { 50% { stroke-opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .tgghost.now { animation: none; } }
+.tgpiece { stroke: #fff; stroke-width: .03; stroke-linejoin: round; cursor: grab; opacity: .93; }
+.tgpiece.sel { stroke: #1d2230; stroke-width: .07; opacity: 1; }
+.tgpiece.locked { opacity: .35; cursor: default; }
+.tgpiece.won { fill: #ffcc33; stroke: #e6a100; opacity: 1; cursor: default; }
+.tgtabs button { flex: 1; }
 .luwrap.dim { opacity: .45; }
 .luboard, .lumini { display: grid; gap: 2px; background: #c9c4b8; border: 2px solid #c9c4b8; border-radius: 6px; overflow: hidden; }
 .lucell { aspect-ratio: 1; min-width: 0; min-height: 0; overflow: hidden; position: relative; display: grid; place-items: center; border: 0; padding: 0; background: #fbfaf7; color: #fff; font: 700 clamp(14px, 4.4vw, 20px) var(--display); cursor: pointer; transition: background .15s; }
@@ -557,7 +570,7 @@ const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 const RANK_PTS = [5, 3, 2, 1];   // 1st..4th on each puzzle
 const FINISH_PTS = 1;            // any later solve
 const POLL_MS = 12000;
-const TYPE_LABEL = { nonogram: 'Nonogram', riddle: 'Riddle', sudoku: 'Sudoku', wordsearch: 'Word search', findit: 'Find it', spotdiff: 'Spot the difference', minesweeper: 'Minesweeper', story: 'Story', logic: 'Logic grid', maze: 'Maze', connections: 'Connections', document: 'Document', slitherlink: 'Slitherlink', magicsquare: 'Magic square', lightup: 'Light Up' };
+const TYPE_LABEL = { nonogram: 'Nonogram', riddle: 'Riddle', sudoku: 'Sudoku', wordsearch: 'Word search', findit: 'Find it', spotdiff: 'Spot the difference', minesweeper: 'Minesweeper', story: 'Story', logic: 'Logic grid', maze: 'Maze', connections: 'Connections', document: 'Document', slitherlink: 'Slitherlink', magicsquare: 'Magic square', lightup: 'Light Up', tangram: 'Tangram' };
 const TRIES_TYPES = new Set(['riddle', 'findit', 'spotdiff', 'minesweeper', 'story', 'logic', 'document', 'magicsquare']);
 const FAIL_WORDS = { minesweeper: ['boom', 'booms'], story: ['fail', 'fails'], maze: ['death', 'deaths'], connections: ['mistake', 'mistakes'] };   // types where attempts are failures, not guesses   // puzzle types where wrong attempts count
 const AV_COLORS = ['#ff9d3c', '#5fd4a0', '#7fb2ff', '#f5c84c', '#ff7eb6', '#b59cff', '#5fd0e0', '#d9925b'];
@@ -827,7 +840,7 @@ function renderToday() {
       };
       g.append(go, gm); card.appendChild(g);
     } else {
-      const mount = { nonogram: mountNonogram, riddle: mountRiddle, sudoku: mountSudoku, wordsearch: mountWordsearch, findit: mountFindit, spotdiff: mountSpotdiff, minesweeper: mountMinesweeper, story: mountStory, logic: mountLogic, maze: mountMaze, connections: mountConnections, document: mountDocument, slitherlink: mountSlitherlink, magicsquare: mountMagicSquare, lightup: mountLightUp }[p.type];
+      const mount = { nonogram: mountNonogram, riddle: mountRiddle, sudoku: mountSudoku, wordsearch: mountWordsearch, findit: mountFindit, spotdiff: mountSpotdiff, minesweeper: mountMinesweeper, story: mountStory, logic: mountLogic, maze: mountMaze, connections: mountConnections, document: mountDocument, slitherlink: mountSlitherlink, magicsquare: mountMagicSquare, lightup: mountLightUp, tangram: mountTangram }[p.type];
       if (mount) { const gl = guestCluebook(p); if (gl) card.appendChild(gl); mount(card, p); } else card.appendChild(el('p', 'sub', 'This puzzle type needs an app update. Refresh the page, or tell Joaquin.'));
     }
     const side = el('div', 'card'); side.id = 'todaySide'; v.appendChild(side);
@@ -1156,6 +1169,7 @@ function renderPreview(panel, p) {
   else if (p.type === 'slitherlink') mountSlitherlink(body, p, { preview: true });
   else if (p.type === 'magicsquare') mountMagicSquare(body, p, { preview: true });
   else if (p.type === 'lightup') mountLightUp(body, p, { preview: true });
+  else if (p.type === 'tangram') mountTangram(body, p, { preview: true });
   else if (p.type === 'riddle') {
     const cfg = p.config || {};
     if (cfg.brief) body.appendChild(el('p', 'sub', cfg.brief));
@@ -1444,6 +1458,230 @@ function guestCluebook(p, opts = {}) {
   a.href = (c.guestLink && c.guestLink.url) || CLUEBOOK_URL; a.target = '_blank'; a.rel = 'noopener';
   box.append(opts.preview ? 'Guests see this (challengers don’t): ' : 'Not a challenger? This puzzle needs the Cluebook: ', a);
   return box;
+}
+
+/* ---------- tangram ---------- */
+// Pieces are poses {kind, k (45° steps), f (mirrored), x, y (centroid)}. The same maths runs on the server.
+const TG_BASE = { L: [[-2 / 3, -2 / 3], [4 / 3, -2 / 3], [-2 / 3, 4 / 3]], M: [[-1, -1 / 3], [1, -1 / 3], [0, 2 / 3]], S: [[-1 / 3, -1 / 3], [2 / 3, -1 / 3], [-1 / 3, 2 / 3]], SQ: [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]], P: [[-1, -.5], [0, -.5], [1, .5], [0, .5]] };
+const TG_SET = ['L', 'L', 'M', 'SQ', 'S', 'S', 'P'];
+const TG_COLOR = { L: ['#e4572e', '#f3a712'], M: ['#3a6ea5'], SQ: ['#d64161'], S: ['#4fb3a9', '#a3c45b'], P: ['#8e6bbf'] };
+function tgVerts(pc) {
+  const a = pc.k * Math.PI / 4, c = Math.cos(a), s = Math.sin(a);
+  return TG_BASE[pc.kind].map(([x, y]) => { if (pc.f) x = -x; return [x * c - y * s + pc.x, x * s + y * c + pc.y]; });
+}
+function tgInPoly(pt, poly) {   // even-odd, works for any simple polygon
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function tgInConvex(pt, poly) {
+  let pos = false, neg = false;
+  for (let i = 0; i < poly.length; i++) { const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length], cr = (bx - ax) * (pt[1] - ay) - (by - ay) * (pt[0] - ax); if (cr > 1e-9) pos = true; else if (cr < -1e-9) neg = true; }
+  return !(pos && neg);
+}
+// share of the silhouette that is wrong (uncovered, double-covered, or covered outside). Same grid as the server.
+function tgMismatch(sil, pieces) {
+  const N = 60, xs = sil.map(p => p[0]), ys = sil.map(p => p[1]);
+  const x0 = Math.min(...xs) - .25, y0 = Math.min(...ys) - .25, sx = (Math.max(...xs) - Math.min(...xs) + .5) / N, sy = (Math.max(...ys) - Math.min(...ys) + .5) / N;
+  const polys = pieces.map(tgVerts); let bad = 0, inside = 0;
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const pt = [x0 + (i + .37) * sx, y0 + (j + .61) * sy], inn = tgInPoly(pt, sil), n = polys.filter(q => tgInConvex(pt, q)).length;
+    if (inn) inside++;
+    if (inn ? n !== 1 : n > 0) bad++;
+  }
+  return bad / Math.max(1, inside);
+}
+function tgSame(pc, poly, tol = .12) {   // piece sits exactly on this outline (any vertex order)
+  const v = tgVerts(pc);
+  return v.length === poly.length && poly.every(q => v.some(p => Math.hypot(p[0] - q[0], p[1] - q[1]) < tol));
+}
+function mountTangram(card, p, opts = {}) {
+  const cfg = p.config || {}, W = 8, TRAY = 4.2, TOL = .02;
+  const rounds = [cfg.tutorial, ...(cfg.rounds || [])].filter(Boolean);
+  const nMain = rounds.length - 1;
+  const LK = (opts.preview ? 'jdc-tg-preview-' : 'jdc-tg-') + p.id;
+  let saved = {}; if (!opts.preview) { try { saved = JSON.parse(store.get(LK) || '{}') || {}; } catch (e) { saved = {}; } }
+  saved.done = Array.isArray(saved.done) ? saved.done : [];
+  const geo = rounds.map(rd => { const ox = (W - rd.w) / 2, oy = .5, H = rd.h + 1 + TRAY; return { ox, oy, H, ty: rd.h + 1.15, sil: rd.sil.map(([x, y]) => [x + ox, y + oy]) }; });
+  const trayPose = (gi) => {
+    const t = geo[gi].ty, spots = [[.25 + 2 / 3, t + 2 / 3], [2.45 + 2 / 3, t + 2 / 3], [5.65, t + 1 / 3], [7.25, t + .5], [4.65 + 1 / 3, t + 1.5 + 1 / 3], [5.95 + 1 / 3, t + 1.5 + 1 / 3], [5.65, t + 3.2]];
+    return TG_SET.map((kind, i) => ({ kind, k: 0, f: 0, x: spots[i][0], y: spots[i][1] }));
+  };
+  const okPose = pc => pc && TG_BASE[pc.kind] && [pc.k, pc.f, pc.x, pc.y].every(Number.isFinite);
+  const states = rounds.map((rd, i) => { const s = saved.s && saved.s[i]; return Array.isArray(s) && s.length === 7 && s.every(okPose) && s.map(x => x.kind).sort().join() === [...TG_SET].sort().join() ? s : trayPose(i); });
+  const steps = (cfg.tutorial && cfg.tutorial.ghosts || []).map(g => ({ kind: g.kind, poly: g.poly.map(([x, y]) => [x + geo[0].ox, y + geo[0].oy]) }));
+  const TG_ORDER = { L: 0, M: 1, SQ: 2, S: 3, P: 4 }; steps.sort((a, b) => TG_ORDER[a.kind] - TG_ORDER[b.kind]);
+  let gstep = typeof saved.g === 'number' ? saved.g : -1;
+  let round = saved.t ? Math.min(typeof saved.r === 'number' ? saved.r : 1, rounds.length - 1) : 0;
+  let sel = -1, previewDone = false, sending = false, lastSent = '', msg = '', armed = false, drag = null, advancing = null;
+  const save = () => { if (!opts.preview) store.set(LK, JSON.stringify({ s: states, r: round, t: !!saved.t, g: gstep, done: saved.done })); };
+  const isDone = () => opts.preview ? previewDone : !!solvedState(p, opts);
+  const guiding = () => round === 0 && steps.length && !saved.t && gstep < steps.length;
+  const roundDone = i => i === 0 ? !!saved.t : (isDone() || saved.done.includes(i));
+  const unlocked = i => i === 0 || (saved.t && (i === 1 || roundDone(i - 1) || isDone()));
+
+  if (cfg.brief) card.appendChild(el('p', 'sub', cfg.brief));
+  const tabs = el('div', 'seg sltabs tgtabs'); tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', 'Round');
+  const tabBtns = rounds.map((rd, i) => { const b = el('button', null, i === 0 ? 'Tutorial' : (rd.name || `Shape ${i}`)); b.type = 'button'; b.onclick = () => go(i); tabs.appendChild(b); return b; });
+  card.appendChild(tabs);
+  const guide = el('div', 'slguidebox'); guide.setAttribute('aria-live', 'polite'); card.appendChild(guide);
+  const help = el('details', 'slrules'); help.appendChild(el('summary', null, 'How to play'));
+  const helpList = el('ul', 'mstips'); ['Fill the dark shape with all 7 pieces. No gaps, no overlaps, nothing sticking out.', 'Drag a piece to move it. Tap it to spin it 45°.', 'Flip mirrors the purple parallelogram (the only piece that needs it).', 'Pieces snap to corners and edges when they get close.'].forEach(t => helpList.appendChild(el('li', null, t)));
+  help.appendChild(helpList); card.appendChild(help);
+  const status = el('div', 'meta'); card.appendChild(status);
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'tgboard'); card.appendChild(svg);
+  const tools = el('div', 'row sltools');
+  const mk = (t, f, lbl) => { const b = el('button', 'btn small', t); b.type = 'button'; b.onclick = f; if (lbl) b.setAttribute('aria-label', lbl); tools.appendChild(b); return b; };
+  const bl = mk('↺', () => spin(-1), 'Spin left'), br = mk('↻', () => spin(1), 'Spin right'), bf = mk('Flip', () => flip()), clr = mk('Reset', () => reset());
+  card.appendChild(tools);
+  const msgEl = el('p', 'msg'); card.appendChild(msgEl);
+  const next = el('div', 'slnext'); next.hidden = true; card.appendChild(next);
+  const w = winCard('Shapes filled'); card.appendChild(w.win);
+
+  let st, g, nodes = [], ghostNodes = [];
+  const sv = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
+  const pts = poly => poly.map(([x, y]) => `${x.toFixed(3)},${y.toFixed(3)}`).join(' ');
+  function build() {
+    st = states[round]; g = geo[round]; sel = -1;
+    svg.setAttribute('viewBox', `0 0 ${W} ${g.H}`);
+    svg.replaceChildren();
+    svg.appendChild(sv('rect', { x: 0, y: 0, width: W, height: g.ty - .1, class: 'tgarea' }));
+    svg.appendChild(sv('rect', { x: 0, y: g.ty - .1, width: W, height: g.H - g.ty + .1, class: 'tgtray' }));
+    svg.appendChild(sv('polygon', { points: pts(g.sil), class: 'tgsil' }));
+    ghostNodes = round === 0 ? steps.map(s => { const n = sv('polygon', { points: pts(s.poly), class: 'tgghost' }); svg.appendChild(n); return n; }) : [];
+    const count = {};
+    nodes = st.map((pc, i) => {
+      const c = TG_COLOR[pc.kind][(count[pc.kind] = (count[pc.kind] || 0) + 1) - 1] || TG_COLOR[pc.kind][0];
+      const n = sv('polygon', { class: 'tgpiece', fill: c }); n.dataset.i = i;
+      n.addEventListener('pointerdown', e => down(e, i)); svg.appendChild(n); return n;
+    });
+  }
+  const svgPt = e => { const m = svg.getScreenCTM(); if (!m) return [0, 0]; const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()); return [q.x, q.y]; };
+  const canMove = i => !roundDone(round) && !sending && !(guiding() && (gstep < 0 || st[i].kind !== steps[gstep].kind || steps.slice(0, gstep).some(s => tgSame(st[i], s.poly))));
+  function down(e, i) {
+    if (!canMove(i)) { if (guiding() && gstep >= 0) { msg = 'Not that one yet. Use the piece shaped like the glowing outline.'; draw(); } return; }
+    e.preventDefault(); sel = i; const [x, y] = svgPt(e);
+    drag = { i, id: e.pointerId, dx: st[i].x - x, dy: st[i].y - y, sx: e.clientX, sy: e.clientY, moved: false };
+    svg.appendChild(nodes[i]);   // on top
+    try { svg.setPointerCapture(e.pointerId); } catch (_) {}
+    msg = ''; draw();
+  }
+  svg.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6) drag.moved = true;
+    if (!drag.moved) return;
+    const [x, y] = svgPt(e), pc = st[drag.i];
+    pc.x = Math.min(W - .3, Math.max(.3, x + drag.dx)); pc.y = Math.min(g.H - .3, Math.max(.3, y + drag.dy));
+    place(drag.i);
+  });
+  const up = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null;
+    if (d.moved) snap(d.i); else turn(d.i, 1);
+    after();
+  };
+  svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+  function turn(i, dir) { const pc = st[i]; pc.k = (pc.k + dir + 8) % 8; snap(i); }
+  function spin(dir) { if (sel < 0 || !canMove(sel)) return; turn(sel, dir); after(); }
+  function flip() { if (sel < 0 || !canMove(sel) || st[sel].kind !== 'P') return; st[sel].f = st[sel].f ? 0 : 1; snap(sel); after(); }
+  function reset() {
+    if (roundDone(round) || guiding()) return;
+    if (!armed) { armed = true; clr.textContent = 'Sure? Reset'; setTimeout(() => { armed = false; draw(); }, 3000); return; }
+    armed = false; states[round] = trayPose(round); build(); after();
+  }
+  function snap(i) {
+    const pc = st[i], mine = tgVerts(pc), thr = .3;
+    const others = st.filter((_, j) => j !== i).map(tgVerts);
+    const tv = [...g.sil, ...others.flat(), ...(round === 0 && guiding() && gstep >= 0 ? steps[gstep].poly : [])];
+    let best = null;
+    for (const p0 of mine) for (const q of tv) { const d = Math.hypot(q[0] - p0[0], q[1] - p0[1]); if (d < thr && (!best || d < best.d)) best = { d, dx: q[0] - p0[0], dy: q[1] - p0[1] }; }
+    if (!best) {
+      const edges = [];
+      [g.sil, ...others].forEach(poly => poly.forEach((a, k) => edges.push([a, poly[(k + 1) % poly.length]])));
+      for (const p0 of mine) for (const [a, b] of edges) {
+        const vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy, t = ((p0[0] - a[0]) * vx + (p0[1] - a[1]) * vy) / L;
+        if (t < 0 || t > 1) continue;
+        const qx = a[0] + t * vx, qy = a[1] + t * vy, d = Math.hypot(qx - p0[0], qy - p0[1]);
+        if (d < thr * .8 && (!best || d < best.d)) best = { d, dx: qx - p0[0], dy: qy - p0[1] };
+      }
+    }
+    if (best) { pc.x += best.dx; pc.y += best.dy; }
+    place(i);
+  }
+  function place(i) { nodes[i].setAttribute('points', pts(tgVerts(st[i]))); }
+  const stepDone = s => st.some(pc => pc.kind === s.kind && tgSame(pc, s.poly));
+  function after() {
+    save(); draw();
+    if (guiding() && gstep >= 0 && stepDone(steps[gstep]) && !advancing) advancing = setTimeout(() => { advancing = null; if (guiding() && stepDone(steps[gstep])) { gstep++; save(); draw(); after(); } }, 700);
+    check();
+  }
+  function go(i) { if (i === round || !unlocked(i)) return; round = i; msg = ''; save(); build(); draw(); }
+  function needs(s) {   // what the tray piece must do to fit: spin, flip, or nothing
+    const pc = st.find(q => q.kind === s.kind && !steps.some(t => t !== s && tgSame(q, t.poly)));
+    if (!pc) return '';
+    const c = s.poly.reduce((a, q) => [a[0] + q[0] / s.poly.length, a[1] + q[1] / s.poly.length], [0, 0]);
+    const fits = f => [...Array(8).keys()].some(k => tgSame({ ...pc, k, f, x: c[0], y: c[1] }, s.poly));
+    return fits(pc.f) ? (tgSame({ ...pc, x: c[0], y: c[1] }, s.poly) ? '' : 'spin') : 'flip';
+  }
+  function drawGuide() {
+    guide.hidden = !guiding(); ghostNodes.forEach((n, k) => n.setAttribute('class', 'tgghost' + (guiding() && k === steps.indexOf(steps[gstep]) && gstep >= 0 ? ' now' : guiding() && gstep >= 0 && k < gstep ? ' gone' : '')));
+    if (!guiding()) return;
+    if (gstep < 0) {
+      const b = el('button', 'btn primary', 'Walk me through it'); b.type = 'button'; b.onclick = () => { gstep = 0; save(); draw(); };
+      const skip = el('button', 'btn small', 'I know how to play'); skip.type = 'button'; skip.onclick = () => { gstep = steps.length; save(); draw(); };
+      const btns = el('div', 'row wrap slguidebtns'); btns.append(b, skip);
+      guide.replaceChildren(el('p', 'eyebrow', 'Tutorial'), el('p', null, 'Seven pieces, one shape. The tutorial shows you where each piece goes so you can learn the controls. The real shapes show nothing but the outline.'), btns); return;
+    }
+    const s = steps[gstep], need = needs(s), name = { L: 'a big triangle', M: 'the medium triangle', S: 'a small triangle', SQ: 'the square', P: 'the parallelogram' }[s.kind];
+    const head = el('div', 'row between'), pips = el('div', 'slpips'); steps.forEach((_, i) => pips.appendChild(el('span', i < gstep ? 'done' : i === gstep ? 'now' : '')));
+    head.append(el('p', 'eyebrow', `Piece ${gstep + 1} of ${steps.length}`), pips);
+    const text = `Drag ${name} into the glowing outline.` + (need === 'spin' ? ' It’s facing the wrong way: tap it (or use ↺ ↻) to spin it 45° at a time.' : need === 'flip' ? ' Spinning won’t work on this one. Select it and hit Flip to mirror it, then spin it into place.' : '');
+    const back = el('button', 'btn small', 'Back'); back.type = 'button'; back.disabled = gstep === 0; back.onclick = () => { gstep--; save(); draw(); };
+    const show = el('button', 'btn small', 'Show me'); show.type = 'button'; show.onclick = () => {
+      const i = st.findIndex(pc => pc.kind === s.kind && !steps.slice(0, gstep).some(t => tgSame(pc, t.poly)));
+      const c = s.poly.reduce((a, q) => [a[0] + q[0] / s.poly.length, a[1] + q[1] / s.poly.length], [0, 0]);
+      for (const f of [0, 1]) for (let k = 0; k < 8; k++) { const t = { ...st[i], k, f, x: c[0], y: c[1] }; if (tgSame(t, s.poly)) { Object.assign(st[i], t); place(i); after(); return; } }
+    };
+    const btns = el('div', 'row wrap slguidebtns'); btns.append(back, show);
+    guide.replaceChildren(head, el('h4', null, { L: 'Big triangle', M: 'Medium triangle', S: 'Small triangle', SQ: 'Square', P: 'Parallelogram' }[s.kind]), el('p', null, text), btns);
+  }
+  function draw() {
+    const done = roundDone(round);
+    nodes.forEach((n, i) => { place(i); n.setAttribute('class', 'tgpiece' + (i === sel && !done ? ' sel' : '') + (done ? ' won' : '') + (guiding() && !canMove(i) && !done && !steps.some(t => tgSame(st[i], t.poly)) ? ' locked' : '')); });
+    tabBtns.forEach((b, i) => { b.setAttribute('aria-pressed', String(i === round)); b.disabled = !unlocked(i); b.textContent = (i === 0 ? 'Tutorial' : (rounds[i].name || `Shape ${i}`)) + (roundDone(i) && i > 0 ? ' ✓' : ''); });
+    drawGuide();
+    help.hidden = guiding();
+    const selP = sel >= 0 && st[sel] && st[sel].kind === 'P';
+    tools.hidden = done; bl.disabled = br.disabled = sel < 0; bf.disabled = !selP; clr.hidden = guiding(); if (!armed) clr.textContent = 'Reset';
+    if (!sending) status.replaceChildren(el('span', null, done ? 'Filled' : round === 0 ? 'Tutorial' : `Shape ${round} of ${nMain}`), el('span', 'legend', done ? '' : 'Drag to move · tap to spin'));
+    msgEl.className = 'msg' + (msg ? ' bad' : ''); msgEl.textContent = msg;
+    const nextRound = round + 1 < rounds.length && done && round < rounds.length - 1 && !(round > 0 && isDone() && false);
+    next.hidden = !nextRound;
+    if (nextRound) { const b = el('button', 'btn primary', `Start ${rounds[round + 1].name || 'Shape ' + (round + 1)}`); b.type = 'button'; b.onclick = () => go(round + 1); next.replaceChildren(el('p', null, round === 0 ? `Controls learned. Now ${nMain} real shape${nMain === 1 ? '' : 's'}: just the outline, no lines. Your time counts until all ${nMain === 1 ? 'of it is' : nMain + ' are'} filled.` : 'Shape filled. Next one.'), b); }
+    w.win.hidden = !(round > 0 && isDone());
+    if (!w.win.hidden) fillWin(w, p, opts, previewDone);
+  }
+  async function check() {
+    if (drag || roundDone(round)) return;
+    if (tgMismatch(g.sil.map(([x, y]) => [x, y]), st) > TOL) return;
+    if (round === 0) { saved.t = true; gstep = steps.length; sel = -1; save(); draw(); return; }
+    if (!saved.done.includes(round)) saved.done.push(round);
+    sel = -1; save(); draw();
+    if (![...Array(nMain).keys()].every(k => saved.done.includes(k + 1))) return;
+    const shapes = rounds.slice(1).map((rd, k) => states[k + 1].map(pc => ({ kind: pc.kind, k: pc.k, f: pc.f, x: +(pc.x - geo[k + 1].ox).toFixed(5), y: +(pc.y - geo[k + 1].oy).toFixed(5) })));
+    if (opts.preview) { previewDone = true; return draw(); }
+    const body = JSON.stringify(shapes);
+    if (!S.me || sending || body === lastSent || isDone()) return;
+    sending = true; lastSent = body; status.replaceChildren(el('span', null, 'Checking with the server…'));
+    try { const res = await rpc('submit_solution', { p_token: token, p_puzzle: p.id, p_answer: { shapes } }); msg = res.correct ? '' : 'The server didn’t accept that. Nudge your pieces and try again, and tell Joaquin if this keeps happening.'; if (!res.correct) saved.done = []; }
+    catch (e) { msg = e.message; saved.done = saved.done.filter(x => x !== round); }
+    sending = false; save(); await refresh(); draw();
+  }
+  build(); card._sync = draw; draw();
 }
 
 /* ---------- light up ---------- */
@@ -3939,7 +4177,7 @@ function bootPreview(P) {
   const r = el('div', 'row wrap'); r.append(el('span', 'chip live', (TYPE_LABEL[P.type] || P.type) + ' · preview'), el('span', 'legend', 'Exactly how challengers will see it. Nothing is recorded.'));
   v.append(r, el('h2', null, P.title));
   const card = el('div', 'card'); card.id = 'player'; v.appendChild(card);
-  const mount = { nonogram: mountNonogram, sudoku: mountSudoku, wordsearch: mountWordsearch, findit: mountFindit, spotdiff: mountSpotdiff, minesweeper: mountMinesweeper, story: mountStory, logic: mountLogic, maze: mountMaze, connections: mountConnections, document: mountDocument, slitherlink: mountSlitherlink, magicsquare: mountMagicSquare, lightup: mountLightUp }[P.type];
+  const mount = { nonogram: mountNonogram, sudoku: mountSudoku, wordsearch: mountWordsearch, findit: mountFindit, spotdiff: mountSpotdiff, minesweeper: mountMinesweeper, story: mountStory, logic: mountLogic, maze: mountMaze, connections: mountConnections, document: mountDocument, slitherlink: mountSlitherlink, magicsquare: mountMagicSquare, lightup: mountLightUp, tangram: mountTangram }[P.type];
   if (mount) { store.set('jdc-nono-preview-' + P.id, null); const gl = guestCluebook(P, { preview: true }); if (gl) card.appendChild(gl); mount(card, P, { preview: true }); }
   else card.appendChild(el('p', 'sub', 'No preview for this puzzle type yet.'));
   const again = el('button', 'btn small', 'Start over'); again.type = 'button'; again.onclick = () => bootPreview(P);
