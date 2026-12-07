@@ -326,6 +326,14 @@ form.ans input:disabled { opacity: .5; }
 .tgpiece.locked { opacity: .35; cursor: default; }
 .tgpiece.won { fill: #ffcc33; stroke: #e6a100; opacity: 1; cursor: default; }
 .tgtabs button { flex: 1; }
+.sygrid line { stroke: #e2ddd1; stroke-width: .03; }
+.sypiece { cursor: grab; }
+.sypiece .syfill { fill: var(--c); stroke: var(--c); stroke-width: .02; stroke-linejoin: round; opacity: .92; }
+.sypiece .syline { fill: none; stroke: #fff; stroke-width: .06; stroke-linecap: round; }
+.sypiece.sel .syline { stroke: #1d2230; stroke-width: .1; }
+.sypiece.won { cursor: default; }
+.syaxis { stroke: #1d2230; stroke-width: .07; stroke-dasharray: .25 .15; }
+.syrules ol { margin: 0; }
 .luwrap.dim { opacity: .45; }
 .luboard, .lumini { display: grid; gap: 2px; background: #c9c4b8; border: 2px solid #c9c4b8; border-radius: 6px; overflow: hidden; }
 .lucell { aspect-ratio: 1; min-width: 0; min-height: 0; overflow: hidden; position: relative; display: grid; place-items: center; border: 0; padding: 0; background: #fbfaf7; color: #fff; font: 700 clamp(14px, 4.4vw, 20px) var(--display); cursor: pointer; transition: background .15s; }
@@ -570,7 +578,7 @@ const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 const RANK_PTS = [5, 3, 2, 1];   // 1st..4th on each puzzle
 const FINISH_PTS = 1;            // any later solve
 const POLL_MS = 12000;
-const TYPE_LABEL = { nonogram: 'Nonogram', riddle: 'Riddle', sudoku: 'Sudoku', wordsearch: 'Word search', findit: 'Find it', spotdiff: 'Spot the difference', minesweeper: 'Minesweeper', story: 'Story', logic: 'Logic grid', maze: 'Maze', connections: 'Connections', document: 'Document', slitherlink: 'Slitherlink', magicsquare: 'Magic square', lightup: 'Light Up', tangram: 'Tangram' };
+const TYPE_LABEL = { nonogram: 'Nonogram', riddle: 'Riddle', sudoku: 'Sudoku', wordsearch: 'Word search', findit: 'Find it', spotdiff: 'Spot the difference', minesweeper: 'Minesweeper', story: 'Story', logic: 'Logic grid', maze: 'Maze', connections: 'Connections', document: 'Document', slitherlink: 'Slitherlink', magicsquare: 'Magic square', lightup: 'Light Up', tangram: 'Tangram', symmetry: 'Symmetrical' };
 const TRIES_TYPES = new Set(['riddle', 'findit', 'spotdiff', 'minesweeper', 'story', 'logic', 'document', 'magicsquare']);
 const FAIL_WORDS = { minesweeper: ['boom', 'booms'], story: ['fail', 'fails'], maze: ['death', 'deaths'], connections: ['mistake', 'mistakes'] };   // types where attempts are failures, not guesses   // puzzle types where wrong attempts count
 const AV_COLORS = ['#ff9d3c', '#5fd4a0', '#7fb2ff', '#f5c84c', '#ff7eb6', '#b59cff', '#5fd0e0', '#d9925b'];
@@ -840,7 +848,7 @@ function renderToday() {
       };
       g.append(go, gm); card.appendChild(g);
     } else {
-      const mount = { nonogram: mountNonogram, riddle: mountRiddle, sudoku: mountSudoku, wordsearch: mountWordsearch, findit: mountFindit, spotdiff: mountSpotdiff, minesweeper: mountMinesweeper, story: mountStory, logic: mountLogic, maze: mountMaze, connections: mountConnections, document: mountDocument, slitherlink: mountSlitherlink, magicsquare: mountMagicSquare, lightup: mountLightUp, tangram: mountTangram }[p.type];
+      const mount = { nonogram: mountNonogram, riddle: mountRiddle, sudoku: mountSudoku, wordsearch: mountWordsearch, findit: mountFindit, spotdiff: mountSpotdiff, minesweeper: mountMinesweeper, story: mountStory, logic: mountLogic, maze: mountMaze, connections: mountConnections, document: mountDocument, slitherlink: mountSlitherlink, magicsquare: mountMagicSquare, lightup: mountLightUp, tangram: mountTangram, symmetry: mountSymmetry }[p.type];
       if (mount) { const gl = guestCluebook(p); if (gl) card.appendChild(gl); mount(card, p); } else card.appendChild(el('p', 'sub', 'This puzzle type needs an app update. Refresh the page, or tell Joaquin.'));
     }
     const side = el('div', 'card'); side.id = 'todaySide'; v.appendChild(side);
@@ -1170,6 +1178,7 @@ function renderPreview(panel, p) {
   else if (p.type === 'magicsquare') mountMagicSquare(body, p, { preview: true });
   else if (p.type === 'lightup') mountLightUp(body, p, { preview: true });
   else if (p.type === 'tangram') mountTangram(body, p, { preview: true });
+  else if (p.type === 'symmetry') mountSymmetry(body, p, { preview: true });
   else if (p.type === 'riddle') {
     const cfg = p.config || {};
     if (cfg.brief) body.appendChild(el('p', 'sub', cfg.brief));
@@ -1458,6 +1467,190 @@ function guestCluebook(p, opts = {}) {
   a.href = (c.guestLink && c.guestLink.url) || CLUEBOOK_URL; a.target = '_blank'; a.rel = 'noopener';
   box.append(opts.preview ? 'Guests see this (challengers don’t): ' : 'Not a challenger? This puzzle needs the Cluebook: ', a);
   return box;
+}
+
+/* ---------- symmetrical puzzle ---------- */
+// Pieces are lists of quarter triangles [x, y, q] (q: 0 top, 1 right, 2 bottom, 3 left of a grid square; y grows down).
+// A pose {r, x, y}: turn r×90° clockwise, push to the top-left corner, then move by (x, y). Same maths on the server.
+function syRot(tris, r) {
+  let out = tris.map(t => t.slice());
+  for (let k = 0; k < ((r % 4) + 4) % 4; k++) out = out.map(([x, y, q]) => [-y - 1, x, (q + 1) % 4]);
+  const mx = Math.min(...out.map(t => t[0])), my = Math.min(...out.map(t => t[1]));
+  return out.map(([x, y, q]) => [x - mx, y - my, q]);
+}
+const syPlace = (base, pc) => syRot(base, pc.r).map(([x, y, q]) => [x + pc.x, y + pc.y, q]);
+const syKey = t => t.join(',');
+function syNbrs([x, y, q]) { return [[x, y, (q + 1) % 4], [x, y, (q + 3) % 4], [[x, y - 1, 2], [x + 1, y, 3], [x, y + 1, 0], [x - 1, y, 1]][q]]; }
+const SY_CEN = [[3, 1], [5, 3], [3, 5], [1, 3]];
+// returns '' when the layout is one solid symmetrical shape, else the reason it isn't
+function syCheck(sets) {
+  const all = sets.flat(), S = new Set(all.map(syKey));
+  if (S.size !== all.length) return 'overlap';
+  const seen = new Set([syKey(all[0])]), st = [all[0]];
+  while (st.length) for (const n of syNbrs(st.pop())) { const k = syKey(n); if (S.has(k) && !seen.has(k)) { seen.add(k); st.push(n); } }
+  if (seen.size !== S.size) return 'apart';
+  const xs = all.map(t => t[0]), ys = all.map(t => t[1]), x0 = Math.min(...xs) - 1, x1 = Math.max(...xs) + 1, y0 = Math.min(...ys) - 1, y1 = Math.max(...ys) + 1;
+  const out = new Set(['' + [x0, y0, 0]]), st2 = [[x0, y0, 0]];
+  while (st2.length) for (const n of syNbrs(st2.pop())) { const k = syKey(n); if (n[0] >= x0 && n[0] <= x1 && n[1] >= y0 && n[1] <= y1 && !S.has(k) && !out.has(k)) { out.add(k); st2.push(n); } }
+  if (out.size + S.size !== (x1 - x0 + 1) * (y1 - y0 + 1) * 4) return 'hole';
+  return syAxis(all) ? '' : 'asym';
+}
+function syAxis(all) {   // mirror line, if any: {kind, s} in sixths of a square
+  const P = all.map(([x, y, q]) => [6 * x + SY_CEN[q][0], 6 * y + SY_CEN[q][1]]), has = new Set(P.map(p => p.join(',')));
+  const ext = f => { const v = P.map(f); return Math.min(...v) + Math.max(...v); };
+  const ok = g => P.every(p => has.has(g(p).join(',')));
+  let s = ext(p => p[0]); if (ok(([x, y]) => [s - x, y])) return { kind: '|', s };
+  s = ext(p => p[1]); if (ok(([x, y]) => [x, s - y])) return { kind: '-', s };
+  s = ext(p => p[1] - p[0]); if (s % 2 === 0 && ok(([x, y]) => [y - s / 2, x + s / 2])) return { kind: '\\', s };
+  s = ext(p => p[0] + p[1]); if (s % 2 === 0 && ok(([x, y]) => [s / 2 - y, s / 2 - x])) return { kind: '/', s };
+  return null;
+}
+function syOutline(tris) {   // boundary of a set of triangles, as an SVG path
+  const corner = ([x, y, q]) => [[[x, y], [x + 1, y]], [[x + 1, y], [x + 1, y + 1]], [[x + 1, y + 1], [x, y + 1]], [[x, y + 1], [x, y]]][q];
+  const cnt = new Map(), seg = [];
+  for (const t of tris) {
+    const c = [t[0] + .5, t[1] + .5], [a, b] = corner(t);
+    for (const e of [[a, b], [b, c], [c, a]]) { const k = e.map(p => p.join(',')).sort().join('|'); cnt.set(k, (cnt.get(k) || 0) + 1); seg.push([k, e]); }
+  }
+  return seg.filter(([k]) => cnt.get(k) === 1).map(([, [a, b]]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join('');
+}
+function mountSymmetry(card, p, opts = {}) {
+  const cfg = p.config || {}, W = cfg.cols || 9, H = cfg.rows || 11;
+  const rounds = [cfg.tutorial, ...(cfg.sets || [])].filter(Boolean), nMain = rounds.length - 1;
+  const LK = (opts.preview ? 'jdc-sy-preview-' : 'jdc-sy-') + p.id;
+  let saved = {}; if (!opts.preview) { try { saved = JSON.parse(store.get(LK) || '{}') || {}; } catch (e) { saved = {}; } }
+  saved.done = Array.isArray(saved.done) ? saved.done : [];
+  const okPose = q => q && [q.r, q.x, q.y].every(Number.isInteger);
+  const states = rounds.map((rd, i) => { const s = saved.s && saved.s[i]; return Array.isArray(s) && s.length === rd.pieces.length && s.every(okPose) ? s : rd.start.map(q => ({ ...q })); });
+  let round = saved.t ? Math.min(typeof saved.r === 'number' ? saved.r : 1, nMain) : 0;
+  let sel = -1, previewDone = false, sending = false, lastSent = '', msg = '', good = '', armed = false, drag = null;
+  const save = () => { if (!opts.preview) store.set(LK, JSON.stringify({ s: states, r: round, t: !!saved.t, done: saved.done })); };
+  const isDone = () => opts.preview ? previewDone : !!solvedState(p, opts);
+  const roundDone = i => i === 0 ? !!saved.t : (isDone() || saved.done.includes(i));
+  const unlocked = i => i === 0 || (saved.t && (i === 1 || roundDone(i - 1) || isDone()));
+  const label = i => i === 0 ? 'Warm-up' : (rounds[i].name || `Set ${i}`);
+
+  if (cfg.brief) card.appendChild(el('p', 'sub', cfg.brief));
+  const tabs = el('div', 'seg sltabs tgtabs'); tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', 'Set');
+  const tabBtns = rounds.map((rd, i) => { const b = el('button', null, label(i)); b.type = 'button'; b.onclick = () => go(i); tabs.appendChild(b); return b; });
+  card.appendChild(tabs);
+  const rules = el('div', 'slcard syrules');
+  const rl = el('ol', 'mstips');
+  ['Use every piece. Join them edge to edge into one solid shape (touching corners don’t count, no holes).', 'The shape must fold onto itself: one mirror line, running up and down, across, or on a diagonal.', 'There’s no target picture. Finding the shape is the puzzle.', 'Drag to move. Tap a piece to turn it 90°. No flipping, same as the show.']
+    .forEach(t => rl.appendChild(el('li', null, t)));
+  rules.appendChild(rl);
+  const help = el('details', 'slrules'); help.appendChild(el('summary', null, 'Rules')); help.appendChild(rules); card.appendChild(help);
+  const status = el('div', 'meta'); card.appendChild(status);
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'tgboard syboard'); svg.setAttribute('viewBox', `-.1 -.1 ${W + .2} ${H + .2}`); card.appendChild(svg);
+  const tools = el('div', 'row sltools');
+  const mk = (t, f, cls) => { const b = el('button', 'btn small' + (cls ? ' ' + cls : ''), t); b.type = 'button'; b.onclick = f; tools.appendChild(b); return b; };
+  const bt = mk('Turn ↻', () => { if (sel >= 0) { turn(sel); after(); } }), clr = mk('Reset', () => reset()), sub = mk('Submit', () => submit(), 'primary');
+  const show = mk('Show me', () => showMe());
+  card.appendChild(tools);
+  const msgEl = el('p', 'msg'); msgEl.setAttribute('aria-live', 'polite'); card.appendChild(msgEl);
+  const next = el('div', 'slnext'); next.hidden = true; card.appendChild(next);
+  const w = winCard('Symmetrical'); card.appendChild(w.win);
+  const COLS = ['#e4572e', '#3a6ea5', '#f3a712', '#8e6bbf', '#4fb3a9'];
+  const sv = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
+  let st, rd, nodes = [], axisNode;
+  function build() {
+    rd = rounds[round]; st = states[round]; sel = -1; good = ''; msg = '';
+    svg.replaceChildren();
+    const grid = sv('g', { class: 'sygrid' });
+    for (let x = 0; x <= W; x++) grid.appendChild(sv('line', { x1: x, y1: 0, x2: x, y2: H }));
+    for (let y = 0; y <= H; y++) grid.appendChild(sv('line', { x1: 0, y1: y, x2: W, y2: y }));
+    svg.appendChild(sv('rect', { x: 0, y: 0, width: W, height: H, class: 'tgarea' })); svg.appendChild(grid);
+    nodes = rd.pieces.map((base, i) => {
+      const g = sv('g', { class: 'sypiece' }); g.dataset.i = i; g.style.setProperty('--c', COLS[i % COLS.length]);
+      g.appendChild(sv('path', { class: 'syfill' })); g.appendChild(sv('path', { class: 'syline' }));
+      g.addEventListener('pointerdown', e => down(e, i)); svg.appendChild(g); return g;
+    });
+    axisNode = sv('line', { class: 'syaxis' }); svg.appendChild(axisNode);
+  }
+  const triPath = tris => tris.map(([x, y, q]) => { const c = `${x + .5} ${y + .5}`, a = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]]; return `M${c}L${a[q].join(' ')}L${a[(q + 1) % 4].join(' ')}Z`; }).join('');
+  function paint(i) { const tris = syPlace(rd.pieces[i], st[i]); nodes[i].children[0].setAttribute('d', triPath(tris)); nodes[i].children[1].setAttribute('d', syOutline(tris)); }
+  const svgPt = e => { const m = svg.getScreenCTM(); if (!m) return [0, 0]; const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()); return [q.x, q.y]; };
+  const size = i => { const t = syRot(rd.pieces[i], st[i].r); return [Math.max(...t.map(a => a[0])) + 1, Math.max(...t.map(a => a[1])) + 1]; };
+  const clamp = i => { const [w2, h2] = size(i); st[i].x = Math.max(0, Math.min(W - w2, st[i].x)); st[i].y = Math.max(0, Math.min(H - h2, st[i].y)); };
+  function down(e, i) {
+    if (roundDone(round) || sending) return;
+    e.preventDefault(); sel = i; const [x, y] = svgPt(e);
+    drag = { i, id: e.pointerId, ox: x - st[i].x, oy: y - st[i].y, sx: e.clientX, sy: e.clientY, moved: false };
+    svg.insertBefore(nodes[i], axisNode);
+    try { svg.setPointerCapture(e.pointerId); } catch (_) {}
+    msg = ''; good = ''; draw();
+  }
+  svg.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6) drag.moved = true;
+    if (!drag.moved) return;
+    const [x, y] = svgPt(e), pc = st[drag.i], nx = Math.round(x - drag.ox), ny = Math.round(y - drag.oy);
+    if (nx !== pc.x || ny !== pc.y) { pc.x = nx; pc.y = ny; clamp(drag.i); paint(drag.i); }
+  });
+  const up = e => { if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; if (!d.moved) turn(d.i); after(); };
+  svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+  function turn(i) {
+    if (roundDone(round)) return;
+    const [w0, h0] = size(i), cx = st[i].x + w0 / 2, cy = st[i].y + h0 / 2;
+    st[i].r = (st[i].r + 1) % 4; const [w1, h1] = size(i);
+    st[i].x = Math.round(cx - w1 / 2); st[i].y = Math.round(cy - h1 / 2); clamp(i);
+  }
+  function reset() {
+    if (roundDone(round)) return;
+    if (!armed) { armed = true; clr.textContent = 'Sure?'; setTimeout(() => { armed = false; draw(); }, 3000); return; }
+    armed = false; states[round] = rd.start.map(q => ({ ...q })); st = states[round]; after();
+  }
+  function showMe() { if (round !== 0 || !rd.answer) return; rd.answer.forEach((q, i) => Object.assign(st[i], q)); after(); }
+  function after() { msg = msg || ''; save(); draw(); }
+  function go(i) { if (i === round || !unlocked(i)) return; round = i; save(); build(); draw(); }
+  const WHY = { overlap: 'Two pieces overlap.', apart: 'That’s not one shape yet. Every piece has to share an edge with the others (corners don’t count).', hole: 'There’s a hole in the middle. The shape has to be solid.', asym: 'One solid shape, but it isn’t symmetrical. No mirror line folds it onto itself.' };
+  function submit() {
+    if (roundDone(round) || sending) return;
+    const why = syCheck(rd.pieces.map((b, i) => syPlace(b, st[i])));
+    if (why) { msg = WHY[why]; good = ''; return draw(); }
+    msg = ''; sel = -1;
+    if (round === 0) { saved.t = true; save(); return draw(); }
+    if (!saved.done.includes(round)) saved.done.push(round);
+    save(); draw(); finish();
+  }
+  async function finish() {
+    if (![...Array(nMain).keys()].every(k => saved.done.includes(k + 1))) return;
+    const sets = rounds.slice(1).map((r, k) => states[k + 1].map(q => ({ r: q.r, x: q.x, y: q.y })));
+    if (opts.preview) { previewDone = true; return draw(); }
+    const body = JSON.stringify(sets);
+    if (!S.me || sending || body === lastSent || isDone()) return;
+    sending = true; lastSent = body; status.replaceChildren(el('span', null, 'Checking with the server…'));
+    try { const res = await rpc('submit_solution', { p_token: token, p_puzzle: p.id, p_answer: { sets } }); if (!res.correct) { msg = 'The server didn’t accept that. Tell Joaquin.'; saved.done = []; } }
+    catch (e) { msg = e.message; saved.done = saved.done.filter(x => x !== round); }
+    sending = false; save(); await refresh(); draw();
+  }
+  function drawAxis(done) {
+    axisNode.setAttribute('visibility', 'hidden');
+    if (!done) return;
+    const all = rd.pieces.flatMap((b, i) => syPlace(b, st[i])), a = syAxis(all); if (!a) return;
+    const xs = all.map(t => t[0]), ys = all.map(t => t[1]), x0 = Math.min(...xs) - .4, x1 = Math.max(...xs) + 1.4, y0 = Math.min(...ys) - .4, y1 = Math.max(...ys) + 1.4, s = a.s / 12;
+    let L;
+    if (a.kind === '|') L = [s, y0, s, y1]; else if (a.kind === '-') L = [x0, s, x1, s];
+    else if (a.kind === '\\') L = [x0, x0 + s, x1, x1 + s]; else L = [x0, s - x0, x1, s - x1];
+    ['x1', 'y1', 'x2', 'y2'].forEach((k, j) => axisNode.setAttribute(k, L[j])); axisNode.setAttribute('visibility', 'visible');
+  }
+  function draw() {
+    const done = roundDone(round);
+    nodes.forEach((n, i) => { paint(i); n.setAttribute('class', 'sypiece' + (i === sel && !done ? ' sel' : '') + (done ? ' won' : '')); });
+    drawAxis(done);
+    tabBtns.forEach((b, i) => { b.setAttribute('aria-pressed', String(i === round)); b.disabled = !unlocked(i); b.textContent = label(i) + (roundDone(i) && i > 0 ? ' ✓' : ''); });
+    help.open = help.open || (round === 0 && !saved.t);
+    tools.hidden = done; bt.disabled = sel < 0; show.hidden = round !== 0 || !rd.answer; if (!armed) clr.textContent = 'Reset';
+    if (!sending) status.replaceChildren(el('span', null, done ? 'Symmetrical ✓' : round === 0 ? `Warm-up · ${rd.pieces.length} pieces` : `${label(round)} · ${rd.pieces.length} pieces`), el('span', 'legend', done ? '' : 'Drag to move · tap to turn'));
+    msgEl.className = 'msg' + (msg ? ' bad' : ''); msgEl.textContent = msg;
+    const nextRound = done && round < nMain;
+    next.hidden = !nextRound;
+    if (nextRound) { const b = el('button', 'btn primary', `Start ${label(round + 1)}`); b.type = 'button'; b.onclick = () => go(round + 1); next.replaceChildren(el('p', null, round === 0 ? `Warm-up done. Now the real sets: ${rounds.slice(1).map(r => r.pieces.length).join(' pieces, then ')} pieces. No Show me. Your time runs until every set is symmetrical.` : 'Set done. Next one.'), b); }
+    w.win.hidden = !(round > 0 && isDone());
+    if (!w.win.hidden) fillWin(w, p, opts, previewDone);
+  }
+  build(); card._sync = draw; draw();
 }
 
 /* ---------- tangram ---------- */
@@ -4177,7 +4370,7 @@ function bootPreview(P) {
   const r = el('div', 'row wrap'); r.append(el('span', 'chip live', (TYPE_LABEL[P.type] || P.type) + ' · preview'), el('span', 'legend', 'Exactly how challengers will see it. Nothing is recorded.'));
   v.append(r, el('h2', null, P.title));
   const card = el('div', 'card'); card.id = 'player'; v.appendChild(card);
-  const mount = { nonogram: mountNonogram, sudoku: mountSudoku, wordsearch: mountWordsearch, findit: mountFindit, spotdiff: mountSpotdiff, minesweeper: mountMinesweeper, story: mountStory, logic: mountLogic, maze: mountMaze, connections: mountConnections, document: mountDocument, slitherlink: mountSlitherlink, magicsquare: mountMagicSquare, lightup: mountLightUp, tangram: mountTangram }[P.type];
+  const mount = { nonogram: mountNonogram, sudoku: mountSudoku, wordsearch: mountWordsearch, findit: mountFindit, spotdiff: mountSpotdiff, minesweeper: mountMinesweeper, story: mountStory, logic: mountLogic, maze: mountMaze, connections: mountConnections, document: mountDocument, slitherlink: mountSlitherlink, magicsquare: mountMagicSquare, lightup: mountLightUp, tangram: mountTangram, symmetry: mountSymmetry }[P.type];
   if (mount) { store.set('jdc-nono-preview-' + P.id, null); const gl = guestCluebook(P, { preview: true }); if (gl) card.appendChild(gl); mount(card, P, { preview: true }); }
   else card.appendChild(el('p', 'sub', 'No preview for this puzzle type yet.'));
   const again = el('button', 'btn small', 'Start over'); again.type = 'button'; again.onclick = () => bootPreview(P);
