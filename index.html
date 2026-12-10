@@ -591,6 +591,10 @@ button.badge { cursor: pointer; } button.badge.pick.on { border-color: var(--sig
 .bcard .fq { font-size: 17px; margin: 0; }
 .inboxitem { border-top: 1px solid var(--line); padding-top: 12px; }
 .inboxitem select { flex: 1; min-width: 140px; }
+.countdown { gap: 6px; padding-block: 14px; }
+.cdnum { display: flex; align-items: baseline; gap: 10px; }
+.cdnum b { font: 700 34px/1 var(--display); color: var(--gold); }
+.cdnum span { font: 500 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -1325,6 +1329,19 @@ function renderStudy() {
   const todo = due + Math.min(newLeft, unseen);
 
   if (!ST.open) v.appendChild(el('div', 'banner', 'Study Hall is still closed to challengers. You can see it because you’re the coach.'));
+  // countdown to comp
+  const COMP = '2027-01-15', daysLeft = Math.round((Date.parse(COMP + 'T12:00:00Z') - Date.parse(td + 'T12:00:00Z')) / 864e5);
+  if (daysLeft >= 0) {
+    const cd = el('div', 'card countdown'), big = el('div', 'cdnum');
+    big.append(el('b', null, String(daysLeft)), el('span', null, daysLeft === 1 ? 'day to Regina' : daysLeft === 0 ? 'It’s comp day' : 'days to Regina'));
+    if (daysLeft === 0) big.firstChild.textContent = '0';
+    const totalCards = ST.decks.reduce((a, d) => a + d.total, 0), seenCards = Object.values(ST.mine).reduce((a, x) => a + x.seen, 0);
+    const left = totalCards - seenCards, pace = daysLeft ? Math.ceil(left / daysLeft) : left;
+    const line = daysLeft === 0 ? 'Go get the belt.' : left <= 0 ? 'You’ve seen every card. Keep your streak and the boxes will do the rest.'
+      : `JDC West 2027 starts Jan 15. ${left} cards you haven’t seen yet: about ${pace} new a day gets through them all${pace > ST.new_per_day ? `, so tap “Learn 10 more” once you finish the daily drill` : ''}.`;
+    cd.append(big, el('p', 'legend', line));
+    v.appendChild(cd);
+  }
   // hero: streak + today's drill
   const hero = el('div', 'card studyhero');
   const top = el('div', 'row between');
