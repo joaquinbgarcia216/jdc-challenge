@@ -1371,8 +1371,7 @@ function renderStudy() {
     });
     tc.appendChild(ul);
     const hit = ST.decks.filter(d => d.total && ST.team.every(t => (t.mastered[d.id] || 0) / d.total >= goal));
-    const rw = ST.reward ? `Unlocks: ${ST.reward}` : '';
-    tc.appendChild(el('p', 'legend', `Team goal: all four at ${Math.round(goal * 100)}% on a deck. ${hit.length ? 'Hit on ' + hit.map(d => d.name).join(', ') + '.' : 'No deck yet.'} ${rw}`));
+    tc.appendChild(el('p', 'legend', `Team goal: all four at ${Math.round(goal * 100)}% on a deck. ${hit.length ? 'Hit on ' + hit.map(d => d.name).join(', ') + '.' : 'No deck yet.'}`));
     tc.appendChild(el('p', 'legend', 'Study doesn’t earn season points. The Weekly Showdown does, and its questions come from these decks.'));
     v.appendChild(tc);
   }
@@ -1604,12 +1603,11 @@ function renderCoachStudy() {
   }
   // reward + goal
   const rf = el('form', 'stack'); rf.autocomplete = 'off';
-  const ri = el('input'); ri.type = 'text'; ri.id = 'rewardIn'; ri.placeholder = 'Team goal reward, e.g. skip one workout punishment'; ri.value = CS.reward || ''; ri.setAttribute('aria-label', 'Team goal reward');
   const gi = el('input'); gi.type = 'number'; gi.min = 50; gi.max = 100; gi.value = CS.goal; gi.setAttribute('aria-label', 'Team goal percent'); gi.style.width = '90px';
   const rb = el('button', 'btn small', 'Save'); rb.type = 'submit'; const rm = el('p', 'msg');
   const rr = el('div', 'row wrap'); rr.append(el('span', 'legend', 'Goal % on a deck:'), gi, rb);
-  rf.onsubmit = async e => { e.preventDefault(); rb.disabled = true; try { await rpc('coach_study_set', { p_pass: coachPass, p_reward: ri.value, p_goal: +gi.value || 80 }); await loadCoachStudy(); rm.className = 'msg'; rm.textContent = 'Saved.'; } catch (err) { rm.className = 'msg bad'; rm.textContent = err.message; } rb.disabled = false; };
-  rf.append(el('h3', null, 'Team goal'), ri, rr, rm); card.appendChild(rf);
+  rf.onsubmit = async e => { e.preventDefault(); rb.disabled = true; try { await rpc('coach_study_set', { p_pass: coachPass, p_goal: +gi.value || 80 }); await loadCoachStudy(); rm.className = 'msg'; rm.textContent = 'Saved.'; } catch (err) { rm.className = 'msg bad'; rm.textContent = err.message; } rb.disabled = false; };
+  rf.append(el('h3', null, 'Team goal'), rr, rm); card.appendChild(rf);
 
   // showdown maker
   const sc = el('div', 'card'); box.appendChild(sc);
