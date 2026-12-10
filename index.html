@@ -1111,13 +1111,14 @@ function renderCoach() {
     const pv = el('button', 'btn small', 'Preview'); pv.type = 'button'; pv.onclick = () => { coachMode = 'preview'; renderCoach(); };
     const ed = el('button', 'btn small', 'Edit'); ed.type = 'button'; ed.onclick = () => { coachMode = 'edit'; renderCoach(); };
     acts.append(pv, ed);
+    if (p.type === 'showdown') { const an = el('button', 'btn small', 'Answers'); an.type = 'button'; an.onclick = () => { coachMode = 'answers'; renderCoach(); }; acts.appendChild(an); }
     if (p.status === 'draft') acts.appendChild(confirmButton('Delete draft', 'Tap again to delete', () => coachDo('coach_delete_puzzle', { p_puzzle: p.id }), 'danger'));
     card.appendChild(acts);
     v.appendChild(card);
     if (coachMode) {
       const panel = el('div', 'card'); panel.id = 'coachPanel';
       v.appendChild(panel);
-      if (coachMode === 'edit') renderEditor(panel, p, solved.length); else renderPreview(panel, p);
+      if (coachMode === 'edit') renderEditor(panel, p, solved.length); else if (coachMode === 'answers') renderShowdownAnswers(panel, p); else renderPreview(panel, p);
       panel.scrollIntoView({ block: 'start' });
     }
   }
@@ -1232,6 +1233,46 @@ function renderEditor(panel, p, solvedCount) {
     catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; save.disabled = false; }
   };
   r.append(save, cancel); panel.append(msg, r);
+}
+// Coach: every showdown answer. Accept a miss the checker was too strict on (its penalty goes away), or undo that.
+function renderShowdownAnswers(panel, p) {
+  panel.replaceChildren(el('h2', null, 'Answers'));
+  const body = el('div', 'stack'); panel.appendChild(body);
+  body.appendChild(el('p', 'legend', 'Loading…'));
+  rpc('coach_showdown_answers', { p_pass: coachPass, p_puzzle: p.id }).then(d => {
+    body.replaceChildren();
+    const Q = d.questions || [], people = d.people || [];
+    if (!people.length) { body.appendChild(el('p', 'legend', 'No answers yet.')); return; }
+    const onlyMiss = el('label', 'row'); const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true;
+    onlyMiss.append(cb, document.createTextNode(' Misses only')); body.appendChild(onlyMiss);
+    const list = el('div', 'stack'); body.appendChild(list);
+    function draw() {
+      list.replaceChildren();
+      people.forEach(pp => {
+        const f = pp.found || {}, keys = Object.keys(f).map(Number).sort((x, y) => x - y);
+        const misses = keys.filter(k => !f[k].ok).length;
+        list.appendChild(el('h3', null, `${pp.name}: ${keys.length - misses}/${Q.length} right${pp.done ? '' : ' (still going)'}`));
+        const ol = el('ol', 'sdlist');
+        keys.forEach(k => {
+          const a = f[k];
+          if (cb.checked && a.ok && !a.coach) return;
+          const li = el('li', a.ok ? 'ok' : 'bad'); li.value = k + 1;
+          li.append(el('p', null, (Q[k] || {}).q || ''), el('p', 'legend', 'Said: ' + (a.g || '(nothing)')), el('p', 'reveal', (Q[k] || {}).show || ''));
+          const bt = el('button', 'btn small', a.ok ? (a.coach ? 'Undo accept' : 'Mark wrong') : 'Accept'); bt.type = 'button';
+          if (a.ok && !a.coach) bt.style.display = 'none';
+          bt.onclick = async () => {
+            bt.disabled = true;
+            try { await rpc('coach_showdown_mark', { p_pass: coachPass, p_puzzle: p.id, p_challenger: pp.id, p_i: k, p_ok: !a.ok }); a.ok = !a.ok; a.coach = true; draw(); refresh(); }
+            catch (e) { bt.disabled = false; li.appendChild(el('p', 'msg bad', e.message)); }
+          };
+          li.appendChild(bt); ol.appendChild(li);
+        });
+        if (!ol.children.length) ol.appendChild(el('li', null, 'No misses.'));
+        list.appendChild(ol);
+      });
+    }
+    cb.onchange = draw; draw();
+  }).catch(e => body.replaceChildren(el('p', 'msg bad', e.message)));
 }
 function renderPreview(panel, p) {
   panel.replaceChildren();
