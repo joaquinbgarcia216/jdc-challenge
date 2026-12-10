@@ -581,7 +581,12 @@ button.badge { cursor: pointer; } button.badge.pick.on { border-color: var(--sig
 .sdlist { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
 .sdlist li p { margin: 0; } .sdlist li.ok::marker { color: var(--ok); } .sdlist li.bad::marker { color: var(--bad); }
 .bankrow { border-bottom: 1px solid var(--line); padding: 8px 0; display: flex; flex-direction: column; gap: 3px; } .bankrow p { white-space: pre-line; }
-.deckacts { display: flex; flex-direction: column; gap: 6px; }
+.decklink { all: unset; cursor: pointer; font-weight: 600; color: var(--ink); align-self: flex-start; }
+.decklink::after { content: ' ›'; color: var(--muted); }
+.decklink:hover { color: var(--signal); }
+.decklink:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; border-radius: 4px; }
+.decklink:disabled { cursor: default; color: var(--muted); }
+.decklink:disabled::after { content: ''; }
 .linkbtn { all: unset; cursor: pointer; font-size: 12px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; padding: 6px 0; }
 .linkbtn:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
 .report textarea { font-size: 16px; }
@@ -595,6 +600,8 @@ button.badge { cursor: pointer; } button.badge.pick.on { border-color: var(--sig
 .cdnum { display: flex; align-items: baseline; gap: 10px; }
 .cdnum b { font: 700 34px/1 var(--display); color: var(--gold); }
 .cdnum span { font: 500 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+#v-study select, .inboxitem select { font: 15px var(--body); padding: 10px; border-radius: 10px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); width: 100%; }
+#v-study select:focus-visible, .inboxitem select:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -1309,7 +1316,7 @@ function boxPips(box) { const w = el('span', 'pips'); w.setAttribute('aria-label
 function renderStudy() {
   const v = $('v-study');
   if (!S.me) {
-    v.replaceChildren(el('h2', null, 'Study Hall'), el('p', 'sub', 'Study Hall gives each challenger their own daily drill, so there’s nothing to show in coach view. To try it, add yourself as a guest in Coach and tap “Play on this phone”. Team stats are in the Coach tab.'));
+    v.replaceChildren(el('h2', null, 'Study Hall'), el('p', 'sub', 'Study Hall is per challenger. To try it, add yourself as a guest in Coach and tap “Play on this phone”.'));
     studyMounted = false; return;
   }
   if (drill) { if (!$('drillBox') || !v.contains($('drillBox'))) renderDrill(); return; }
@@ -1328,18 +1335,16 @@ function renderStudy() {
   const unseen = ST.decks.reduce((a, d) => a + d.total, 0) - Object.values(ST.mine).reduce((a, x) => a + x.seen, 0);
   const todo = due + Math.min(newLeft, unseen);
 
-  if (!ST.open) v.appendChild(el('div', 'banner', 'Study Hall is still closed to challengers. You can see it because you’re the coach.'));
+  if (!ST.open) v.appendChild(el('div', 'banner', 'Closed to challengers. Only you can see this.'));
   // countdown to comp
   const COMP = '2027-01-15', daysLeft = Math.round((Date.parse(COMP + 'T12:00:00Z') - Date.parse(td + 'T12:00:00Z')) / 864e5);
   if (daysLeft >= 0) {
     const cd = el('div', 'card countdown'), big = el('div', 'cdnum');
-    big.append(el('b', null, String(daysLeft)), el('span', null, daysLeft === 1 ? 'day to Regina' : daysLeft === 0 ? 'It’s comp day' : 'days to Regina'));
-    if (daysLeft === 0) big.firstChild.textContent = '0';
+    big.append(el('b', null, String(daysLeft)), el('span', null, daysLeft === 1 ? 'day to Regina' : daysLeft === 0 ? 'Comp day' : 'days to Regina'));
     const totalCards = ST.decks.reduce((a, d) => a + d.total, 0), seenCards = Object.values(ST.mine).reduce((a, x) => a + x.seen, 0);
     const left = totalCards - seenCards, pace = daysLeft ? Math.ceil(left / daysLeft) : left;
-    const line = daysLeft === 0 ? 'Go get the belt.' : left <= 0 ? 'You’ve seen every card. Keep your streak and the boxes will do the rest.'
-      : `JDC West 2027 starts Jan 15. ${left} cards you haven’t seen yet: about ${pace} new a day gets through them all${pace > ST.new_per_day ? `, so tap “Learn 10 more” once you finish the daily drill` : ''}.`;
-    cd.append(big, el('p', 'legend', line));
+    cd.appendChild(big);
+    if (daysLeft > 0 && left > 0) cd.appendChild(el('p', 'legend', `${left} new cards left · ${pace} a day to see them all`));
     v.appendChild(cd);
   }
   // hero: streak + today's drill
@@ -1355,49 +1360,41 @@ function renderStudy() {
   }
   top.append(sk, week); hero.appendChild(top);
   if (todo > 0) {
-    hero.appendChild(el('p', 'sub', `${due} ${due === 1 ? 'card' : 'cards'} to review + ${Math.min(newLeft, unseen)} new · about ${Math.max(2, Math.round(todo * 0.4))} min`));
-    const go = el('button', 'btn primary', stk.today ? 'Keep going' : 'Start today’s drill'); go.type = 'button'; go.onclick = () => startDrill('daily');
+    hero.appendChild(el('p', 'sub', `${due} to review · ${Math.min(newLeft, unseen)} new · ~${Math.max(2, Math.round(todo * 0.4))} min`));
+    const go = el('button', 'btn primary', stk.today ? 'Keep going' : 'Start'); go.type = 'button'; go.onclick = () => startDrill('daily');
     hero.appendChild(go);
   } else {
-    hero.appendChild(el('p', 'sub', todayN ? `Done for today: ${todayN} cards. Your next reviews unlock tomorrow.` : 'Nothing due today.'));
+    hero.appendChild(el('p', 'sub', todayN ? 'Done for today.' : 'Nothing due today.'));
     const r2 = el('div', 'row wrap');
     if (unseen > 0) { const mo = el('button', 'btn', 'Learn 10 more'); mo.type = 'button'; mo.onclick = () => startDrill('more'); r2.appendChild(mo); }
     if (Object.values(ST.mine).some(x => x.seen)) { const ex = el('button', 'btn', 'Extra reps'); ex.type = 'button'; ex.onclick = () => startDrill('extra'); r2.appendChild(ex); }
     hero.appendChild(r2);
-    hero.appendChild(el('p', 'legend', 'Extra reps drills your weakest cards without changing their schedule.'));
   }
-  if (ST.weak) { const wk = el('button', 'btn', `Weak spots · ${ST.weak}`); wk.type = 'button'; wk.onclick = () => startDrill('weak'); const wr = el('div', 'row wrap'); wr.append(wk, el('span', 'legend', 'Every card you’ve missed twice or more.')); hero.appendChild(wr); }
-  if (!stk.today) hero.appendChild(el('p', 'legend', `${DAY_MIN} cards a day keeps the streak. Miss a day and you get one free pass a week.`));
+  if (ST.weak) { const wk = el('button', 'btn', `Weak spots (${ST.weak})`); wk.type = 'button'; wk.onclick = () => startDrill('weak'); hero.appendChild(wk); }
   v.appendChild(hero);
 
   const mastered = Object.values(ST.mine).reduce((a, x) => a + x.mastered, 0), total = ST.decks.reduce((a, d) => a + d.total, 0);
   // decks
   const dc = el('div', 'card'); const dh = el('div', 'row between'); dh.append(el('h3', null, 'Decks'), el('span', 'legend', `${mastered}/${total} mastered`)); dc.appendChild(dh);
   const goal = (ST.goal || 80) / 100;
-  ST.decks.forEach(d => {
+  ST.decks.filter(d => d.total).forEach(d => {
     const x = ST.mine[d.id] || { seen: 0, mastered: 0, due: 0 };
     const row = el('div', 'deckrow');
     const info = el('div', 'who');
-    const nm = el('b', null, d.name); if (d.total && x.mastered >= d.total) nm.appendChild(el('span', 'chip done', '100%'));
-    info.append(nm, el('span', null, d.total ? `${x.mastered}/${d.total} mastered · ${x.seen - x.mastered} learning · ${d.total - x.seen} new${x.due ? ` · ${x.due} due` : ''}` : 'Coming soon'));
-    const team = ST.team;
-    if (d.total && team.length) {
-      const low = Math.min(...team.map(t => (t.mastered[d.id] || 0) / d.total));
-      info.appendChild(el('span', 'legend', low >= goal ? 'Team goal hit on this deck' : `Team: lowest is ${Math.round(low * 100)}%, goal ${Math.round(goal * 100)}%`));
-    }
+    const nm = el('button', 'decklink', d.name); nm.type = 'button'; nm.disabled = !d.total; nm.onclick = () => openBrowse(d.id); nm.setAttribute('aria-label', `${d.name}: see all cards`);
+    info.append(nm, el('span', null, d.total ? `${x.mastered}/${d.total} mastered${x.due ? ` · ${x.due} due` : ''}` : 'Coming soon'));
     info.appendChild(bar(d.total ? x.mastered / d.total : 0, d.total && x.mastered >= d.total ? 'full' : ''));
     const b = el('button', 'btn small', 'Drill'); b.type = 'button'; b.disabled = !d.total; b.onclick = () => startDrill('deck', d.id);
-    const bw = el('button', 'btn small', 'See all'); bw.type = 'button'; bw.disabled = !d.total; bw.onclick = () => openBrowse(d.id);
-    const acts = el('div', 'deckacts'); acts.append(b, bw);
-    row.append(info, acts); dc.appendChild(row);
+    row.append(info, b); dc.appendChild(row);
   });
   v.appendChild(dc);
 
   // write your own
-  const wc = el('div', 'card'); const wh = el('div', 'row between'); wh.appendChild(el('h3', null, 'Add your own card'));
-  const wb = el('button', 'btn small', 'Write a card'); wb.type = 'button'; wb.onclick = () => { writing = { deck: null, sent: 0 }; renderWrite(); window.scrollTo(0, 0); }; wh.appendChild(wb); wc.appendChild(wh);
+  const wc = el('div', 'card'); const wh = el('div', 'row between'); const wt = el('div', 'stack'); wt.style.gap = '2px'; wt.appendChild(el('h3', null, 'Your cards'));
   const ib = ST.inbox || { waiting: 0, added: 0 };
-  wc.appendChild(el('p', 'legend', `Heard something at practice or in a VP Challenge message? Write it up. Your coach checks it, then it goes into everyone’s decks.${ib.added || ib.waiting ? ` You’ve added ${ib.added}${ib.waiting ? `, ${ib.waiting} waiting for review` : ''}.` : ''}`));
+  if (ib.added || ib.waiting) wt.appendChild(el('span', 'legend', [ib.added ? `${ib.added} added` : '', ib.waiting ? `${ib.waiting} in review` : ''].filter(Boolean).join(' · ')));
+  const wb = el('button', 'btn small', 'New card'); wb.type = 'button'; wb.onclick = () => { writing = { deck: null, sent: 0 }; renderWrite(); window.scrollTo(0, 0); };
+  wh.append(wt, wb); wc.appendChild(wh);
   v.appendChild(wc);
 
   // team board
@@ -1411,8 +1408,7 @@ function renderStudy() {
     });
     tc.appendChild(ul);
     const hit = ST.decks.filter(d => d.total && ST.team.every(t => (t.mastered[d.id] || 0) / d.total >= goal));
-    tc.appendChild(el('p', 'legend', `Team goal: all four at ${Math.round(goal * 100)}% on a deck. ${hit.length ? 'Hit on ' + hit.map(d => d.name).join(', ') + '.' : 'No deck yet.'}`));
-    tc.appendChild(el('p', 'legend', 'Study doesn’t earn season points. The Weekly Showdown does, and its questions come from these decks.'));
+    tc.appendChild(el('p', 'legend', `Goal: everyone at ${Math.round(goal * 100)}% on a deck.${hit.length ? ' Done: ' + hit.map(d => d.name).join(', ') + '.' : ''}`));
     v.appendChild(tc);
   }
 
@@ -1420,29 +1416,28 @@ function renderStudy() {
   const best = stk.n;
   const badges = [['3-day streak', best >= 3], ['7-day streak', best >= 7], ['14-day streak', best >= 14], ['21-day streak', best >= 21],
     ['50 mastered', mastered >= 50], ['100 mastered', mastered >= 100], ['200 mastered', mastered >= 200]];
-  ST.decks.forEach(d => { const x = ST.mine[d.id]; if (d.total) badges.push([d.name + ' 100%', !!x && x.mastered >= d.total]); });
+  ST.decks.forEach(d => { const x = ST.mine[d.id]; if (d.total && x && x.mastered >= d.total) badges.push([d.name + ' 100%', true]); });
   const bc = el('div', 'card'); const bh = el('div', 'row between'); bh.append(el('h3', null, 'Badges'), el('span', 'legend', `${badges.filter(b => b[1]).length}/${badges.length}`)); bc.appendChild(bh);
   const bw = el('div', 'badges'); badges.forEach(([t, on]) => bw.appendChild(el('span', 'badge' + (on ? ' on' : ''), t))); bc.appendChild(bw);
   v.appendChild(bc);
 
   // how it works
-  const how = el('details', 'card how'); how.appendChild(el('summary', null, 'How Study Hall works'));
-  [['Type it, don’t pick it.', 'Pulling an answer out of your own memory is what makes it stick. Recognizing it in a list doesn’t, and nobody hands you options at comp.'],
-   ['Five boxes.', 'Every card starts in box 1. Get it right and it moves up a box and comes back later: 1, 3, 7, 14, then 30 days. Miss it and it drops to box 1. Box 3 and up counts as mastered.'],
-   ['Mixed on purpose.', 'The daily drill shuffles every deck together. It feels harder than doing one deck, and that’s why you remember more.'],
-   ['Misses come back.', 'A card you miss shows up again at the end of the same drill, then tomorrow.'],
-   ['Typos are fine.', 'Capitals, punctuation, “the”, and a letter or two off don’t count against you. Numbers have to be exact. If it marks you wrong and you really had it, tap “I had it”.']]
+  const how = el('details', 'card how'); how.appendChild(el('summary', null, 'How it works'));
+  [['Boxes.', 'A right answer moves a card up a box and pushes it back: 1, 3, 7, 14, then 30 days. A miss sends it to box 1. Box 3+ is mastered.'],
+   ['Streak.', `${DAY_MIN} cards a day. One missed day a week is forgiven.`],
+   ['Typos.', 'Small typos and capitals are fine. Numbers must be exact. If you were right, tap “I had it”.'],
+   ['Points.', 'Study earns no season points. Weekly Showdowns do.']]
     .forEach(([a, b]) => { const p = el('p', 'sub'); p.append(el('b', null, a + ' '), b); how.appendChild(p); });
   v.appendChild(how);
 }
 
 async function startDrill(mode, deck) {
   const v = $('v-study');
-  v.replaceChildren(el('p', 'sub', 'Shuffling…'));
+  v.replaceChildren(el('p', 'sub', 'Loading…'));
   let cards;
   try { cards = await rpc('study_drill', { p_token: token, p_deck: deck || null, p_extra: mode === 'extra', p_more: mode === 'more', p_weak: mode === 'weak' }); }
   catch (e) { v.replaceChildren(el('p', 'msg bad', e.message)); studyMounted = false; return; }
-  if (!cards || !cards.length) { studyMounted = false; v.replaceChildren(el('p', 'sub', mode === 'deck' ? 'Nothing due in this deck right now, and today’s new cards are used up. Come back tomorrow.' : mode === 'weak' ? 'No weak spots right now. Nice.' : 'Nothing to drill right now.')); const b = el('button', 'btn', 'Back'); b.type = 'button'; b.onclick = () => { studyMounted = false; renderStudy(); }; v.appendChild(b); return; }
+  if (!cards || !cards.length) { studyMounted = false; v.replaceChildren(el('p', 'sub', mode === 'deck' ? 'Nothing due in this deck. Check back tomorrow.' : mode === 'weak' ? 'No weak spots.' : 'Nothing to drill.')); const b = el('button', 'btn', 'Back'); b.type = 'button'; b.onclick = () => { studyMounted = false; renderStudy(); }; v.appendChild(b); return; }
   drill = { mode, deck, cards, i: 0, right: 0, done: 0, up: 0, missed: [], state: 'ask', res: null };
   renderDrill(); window.scrollTo(0, 0);
 }
@@ -1464,12 +1459,12 @@ function renderDrill() {
   if (c.new) chips.appendChild(el('span', 'chip live', 'new')); if (c.retry) chips.appendChild(el('span', 'chip', 'again'));
   meta.append(chips, boxPips(c.box || 0)); card.appendChild(meta);
   card.appendChild(el('p', 'fq', c.q));
-  if (c.kind === 'list') card.appendChild(el('p', 'legend', c.need ? `Any ${c.need} of ${c.n}. Separate with commas.` : `${c.n} items, any order. Separate with commas.`));
+  if (c.kind === 'list') card.appendChild(el('p', 'legend', c.need ? `Any ${c.need} of ${c.n}, separated by commas` : `All ${c.n}, separated by commas`));
   box.appendChild(card);
 
   if (D.state === 'ask') {
     if (c.kind === 'self') {
-      card.appendChild(el('p', 'sub', 'Say it out loud (or in your head) first. Then check yourself honestly.'));
+      card.appendChild(el('p', 'sub', 'Say it out loud, then reveal.'));
       const rv = el('button', 'btn primary', 'Reveal'); rv.type = 'button'; rv.onclick = () => { D.state = 'reveal'; renderDrill(); };
       card.appendChild(rv); setTimeout(() => rv.focus(), 0);
     } else {
@@ -1477,7 +1472,7 @@ function renderDrill() {
       const inp = el('input'); inp.type = 'text'; inp.id = 'drillIn'; inp.placeholder = c.kind === 'list' ? 'a, b, c…' : 'Your answer'; inp.setAttribute('aria-label', 'Your answer');
       inp.setAttribute('autocapitalize', 'off'); inp.setAttribute('autocorrect', 'off'); inp.spellcheck = false; inp.enterKeyHint = 'done';
       const go = el('button', 'btn primary', 'Check'); go.type = 'submit'; f.append(inp, go);
-      const idk = el('button', 'btn small', 'No idea'); idk.type = 'button';
+      const idk = el('button', 'btn small', 'Show answer'); idk.type = 'button';
       const msg = el('p', 'msg');
       const send = async guess => {
         go.disabled = idk.disabled = inp.disabled = true;
@@ -1498,11 +1493,11 @@ function renderDrill() {
   } else {
     const R = D.res;
     const out = el('div', 'verdict ' + (R.correct ? 'ok' : 'bad'));
-    out.appendChild(el('b', null, R.correct ? (R.overridden ? 'Counted as right' : 'Right') : 'Not quite'));
+    out.appendChild(el('b', null, R.correct ? (R.overridden ? 'Counted' : 'Right') : 'Not quite'));
     if (c.kind !== 'self') { out.appendChild(el('p', 'reveal', R.show)); if (R.guess && !R.correct) out.appendChild(el('p', 'legend', `You said: ${R.guess}`)); }
     if (R.note && c.kind !== 'self') out.appendChild(el('p', 'legend', R.note));
-    const when = R.correct ? (noSched(D.mode) || c.retry ? 'Stays where it is.' : `Box ${R.box}. Back in ${GAP_DAYS[R.box] || 30} ${GAP_DAYS[R.box] === 1 ? 'day' : 'days'}.`) : (c.retry || noSched(D.mode) ? 'Back to box 1. You’ll see it tomorrow.' : 'Back to box 1. It comes back at the end of this drill.');
-    out.appendChild(el('p', 'legend', when));
+    const when = R.correct ? (noSched(D.mode) || c.retry ? '' : `Next in ${GAP_DAYS[R.box] || 30} ${GAP_DAYS[R.box] === 1 ? 'day' : 'days'}`) : (c.retry || noSched(D.mode) ? 'Back tomorrow' : 'You’ll see it again this round');
+    if (when) out.appendChild(el('p', 'legend', when));
     card.appendChild(out);
     const r = el('div', 'row wrap');
     const nx = el('button', 'btn primary', D.i + 1 >= D.cards.length ? 'Finish' : 'Next'); nx.type = 'button'; nx.onclick = () => { D.i++; D.state = 'ask'; D.res = null; renderDrill(); };
@@ -1533,23 +1528,23 @@ function renderDrillEnd(box) {
   const card = el('div', 'card');
   card.append(el('h2', null, D.done ? 'Drill done' : 'Stopped'), el('p', 'sub', `${D.right}/${D.done} right${D.up ? ` · ${D.up} ${D.up === 1 ? 'card' : 'cards'} moved up a box` : ''}.`));
   if (D.missed.length) {
-    card.appendChild(el('h3', null, 'Shaky ones'));
+    card.appendChild(el('h3', null, 'Missed'));
     const ul = el('ul', 'shaky'); D.missed.slice(0, 10).forEach(c => { const li = el('li'); li.append(el('span', null, c.q.split('\n')[0])); ul.appendChild(li); }); card.appendChild(ul);
   }
-  const b = el('button', 'btn primary', 'Back to Study Hall'); b.type = 'button'; b.onclick = endDrill; card.appendChild(b);
+  const b = el('button', 'btn primary', 'Done'); b.type = 'button'; b.onclick = endDrill; card.appendChild(b);
   box.appendChild(card);
 }
 
 /* ---------- report a card ---------- */
 function reportBox(cardId) {
   const w = el('div', 'stack report');
-  const open = el('button', 'linkbtn', 'Something wrong with this card?'); open.type = 'button';
+  const open = el('button', 'linkbtn', 'Report a problem'); open.type = 'button';
   open.onclick = () => {
     const f = el('form', 'stack'); f.autocomplete = 'off';
-    const ta = el('textarea'); ta.rows = 2; ta.maxLength = 500; ta.placeholder = 'e.g. answer is out of date, should also accept “HEC”, question is unclear'; ta.setAttribute('aria-label', 'What’s wrong with this card');
-    const sb = el('button', 'btn small', 'Send to coach'); sb.type = 'submit'; const m = el('p', 'msg');
+    const ta = el('textarea'); ta.rows = 2; ta.maxLength = 500; ta.placeholder = 'What’s wrong?'; ta.setAttribute('aria-label', 'What’s wrong with this card');
+    const sb = el('button', 'btn small', 'Send'); sb.type = 'submit'; const m = el('p', 'msg');
     f.onsubmit = async e => { e.preventDefault(); sb.disabled = true;
-      try { await rpc('study_report', { p_token: token, p_card: cardId, p_body: ta.value }); w.replaceChildren(el('p', 'legend', 'Sent. Your coach will check it.')); }
+      try { await rpc('study_report', { p_token: token, p_card: cardId, p_body: ta.value }); w.replaceChildren(el('p', 'legend', 'Thanks, sent.')); }
       catch (err) { m.className = 'msg bad'; m.textContent = err.message; sb.disabled = false; } };
     f.append(ta, sb, m); w.replaceChildren(f); setTimeout(() => ta.focus(), 0);
   };
@@ -1569,22 +1564,22 @@ function renderBrowse() {
   const back = el('button', 'btn small', 'Back'); back.type = 'button'; back.onclick = () => { browse = null; studyMounted = false; renderStudy(); }; head.appendChild(back);
   box.appendChild(head);
   if (B.err) { box.appendChild(el('p', 'msg bad', B.err)); return; }
-  if (!B.cards) { box.appendChild(el('p', 'sub', 'Loading cards…')); return; }
+  if (!B.cards) { box.appendChild(el('p', 'sub', 'Loading…')); return; }
   const groups = { all: () => true, shaky: c => c.box && (c.box < 3 || c.wrong >= 2), new: c => !c.box, mastered: c => c.box >= 3 };
   const seg = el('div', 'seg');
-  [['all', 'All'], ['shaky', 'Shaky'], ['new', 'Not seen'], ['mastered', 'Mastered']].forEach(([k, t]) => {
+  [['all', 'All'], ['shaky', 'Shaky'], ['new', 'New'], ['mastered', 'Mastered']].forEach(([k, t]) => {
     const n = B.cards.filter(groups[k]).length; const b = el('button', null, `${t} ${n}`); b.type = 'button'; b.setAttribute('aria-pressed', String(B.filter === k));
     b.onclick = () => { B.filter = k; renderBrowse(); }; seg.appendChild(b); });
-  box.append(seg, el('p', 'legend', 'Tap a card to see the answer. Reading isn’t the same as remembering, so drill it after.'));
+  box.appendChild(seg);
   const list = B.cards.filter(groups[B.filter]);
   if (!list.length) box.appendChild(el('p', 'sub', 'Nothing here.'));
   const ul = el('div', 'stack browse');
   list.forEach(c => {
     const d = el('details', 'card bcard'); const sm = el('summary');
-    const top = el('div', 'row between'); top.append(el('span', 'legend', c.box ? (c.box >= 3 ? 'Mastered' : 'Learning') + (c.due ? ' · due' : '') : 'Not seen yet'), boxPips(c.box || 0));
+    const top = el('div', 'row between'); top.append(el('span', 'legend', c.box ? (c.box >= 3 ? 'Mastered' : 'Learning') + (c.due ? ' · due' : '') : 'New'), boxPips(c.box || 0));
     sm.append(top, el('p', 'fq', c.q)); d.appendChild(sm);
     d.appendChild(el('p', 'reveal', c.show));
-    const meta = [c.kind === 'list' ? (c.need ? `Any ${c.need} of ${c.n}` : `${c.n} items, any order`) : c.kind === 'self' ? 'Say it out loud' : '', c.wrong ? `missed ${c.wrong}×` : '', c.by ? `added by ${c.by}` : ''].filter(Boolean);
+    const meta = [c.kind === 'list' ? (c.need ? `Any ${c.need} of ${c.n}` : `${c.n} items, any order`) : c.kind === 'self' ? 'Say it' : '', c.wrong ? `missed ${c.wrong}×` : '', c.by ? `added by ${c.by}` : ''].filter(Boolean);
     if (meta.length) d.appendChild(el('p', 'legend', meta.join(' · ')));
     d.appendChild(reportBox(c.id));
     ul.appendChild(d);
@@ -1598,25 +1593,24 @@ function renderBrowse() {
 function renderWrite() {
   const v = $('v-study'), W = writing; v.replaceChildren();
   const box = el('div', 'stack'); box.id = 'writeBox'; v.appendChild(box);
-  const head = el('div', 'row between'); head.appendChild(el('h2', null, 'Write a card'));
-  const back = el('button', 'btn small', 'Done'); back.type = 'button'; back.onclick = () => { writing = null; studyMounted = false; loadStudy(true); }; head.appendChild(back);
+  const head = el('div', 'row between'); head.appendChild(el('h2', null, 'New card'));
+  const back = el('button', 'btn small', 'Back'); back.type = 'button'; back.onclick = () => { writing = null; studyMounted = false; loadStudy(true); }; head.appendChild(back);
   box.appendChild(head);
-  if (W.sent) box.appendChild(el('p', 'msg', `Sent ${W.sent} ${W.sent === 1 ? 'card' : 'cards'} to your coach. Write another, or tap Done.`));
+  if (W.sent) box.appendChild(el('p', 'msg', W.sent === 1 ? 'Sent for review.' : `${W.sent} sent for review.`));
   const f = el('form', 'card stack'); f.autocomplete = 'off';
   const ds = el('select'); ds.id = 'wDeck'; ds.setAttribute('aria-label', 'Deck');
   (ST.decks || []).forEach(d => { const o = el('option', null, d.name); o.value = d.id; if (d.id === W.deck) o.selected = true; ds.appendChild(o); });
-  const q = el('textarea'); q.id = 'wQ'; q.rows = 3; q.maxLength = 500; q.placeholder = 'The question, written so it has one clear answer. e.g. What colour is the OC’s shirt?';
-  const a = el('input'); a.type = 'text'; a.id = 'wA'; a.maxLength = 300; a.placeholder = 'The answer';
-  const alts = el('input'); alts.type = 'text'; alts.id = 'wAlt'; alts.maxLength = 300; alts.placeholder = 'Other answers that should count, separated by commas (optional)';
-  const src = el('input'); src.type = 'text'; src.id = 'wSrc'; src.maxLength = 200; src.placeholder = 'Where it’s from, e.g. VP Challenge email, Dec 12 (optional)';
-  const sb = el('button', 'btn primary', 'Send to coach'); sb.type = 'submit'; const m = el('p', 'msg');
+  const q = el('textarea'); q.id = 'wQ'; q.rows = 3; q.maxLength = 500; q.placeholder = 'e.g. What colour does the OC wear?';
+  const a = el('input'); a.type = 'text'; a.id = 'wA'; a.maxLength = 300; 
+  const alts = el('input'); alts.type = 'text'; alts.id = 'wAlt'; alts.maxLength = 300; alts.placeholder = 'Optional, separated by commas';
+  const src = el('input'); src.type = 'text'; src.id = 'wSrc'; src.maxLength = 200; src.placeholder = 'Optional, e.g. VP Challenge email, Dec 12';
+  const sb = el('button', 'btn primary', 'Submit'); sb.type = 'submit'; const m = el('p', 'msg');
   f.append(field('Deck', ds), field('Question', q), field('Answer', a), field('Also accept', alts), field('Source', src), sb, m);
   f.onsubmit = async e => { e.preventDefault(); sb.disabled = true;
     try { await rpc('study_submit_card', { p_token: token, p_deck: ds.value, p_q: q.value, p_answer: a.value, p_alts: alts.value || null, p_src: src.value || null });
       W.deck = ds.value; W.sent++; renderWrite(); window.scrollTo(0, 0); }
     catch (err) { m.className = 'msg bad'; m.textContent = err.message; sb.disabled = false; } };
   box.appendChild(f);
-  box.appendChild(el('p', 'legend', 'Good cards ask one thing and have one answer. For a long cheer or a quote, write the first line as the question and the next line as the answer.'));
   setTimeout(() => q.focus(), 0);
 }
 
@@ -1670,7 +1664,7 @@ function mountShowdown(card, p, opts = {}) {
     const msg = el('p', 'msg');
     fm.onsubmit = async e => {
       e.preventDefault(); if (busy || !S.me) return;
-      if (!inp.value.trim() && !fm._skip) { fm._skip = true; msg.className = 'msg'; msg.textContent = 'Blank counts as a miss. Tap Lock in again to skip.'; return; }
+      if (!inp.value.trim() && !fm._skip) { fm._skip = true; msg.className = 'msg'; msg.textContent = 'Blank counts as a miss. Tap again to skip.'; return; }
       busy = true; go.disabled = inp.disabled = true;
       try { const res = await rpc('showdown_answer', { p_token: token, p_puzzle: p.id, p_i: i, p_guess: inp.value }); flash = { ok: !!res.correct }; const m = mineFor(p.id); if (m) m.found = res.found; else S.mine.push({ puzzle_id: p.id, found: res.found, tries: [] }); }
       catch (err) { msg.className = 'msg bad'; msg.textContent = err.message; }
@@ -1687,17 +1681,17 @@ function mountShowdown(card, p, opts = {}) {
 /* ---------- coach: inbox of challenger cards and reports ---------- */
 function renderInbox() {
   const ic = el('div', 'card');
-  ic.append(el('h3', null, `Inbox · ${CS.items.length}`), el('p', 'legend', 'Cards the challengers wrote and cards they flagged. Edit anything before you approve. Answers: one per line. For an any-order list, one item per line, with other spellings split by |.'));
+  ic.append(el('h3', null, `Study Hall inbox (${CS.items.length})`), el('p', 'legend', 'One answer per line. For list cards, one item per line, with alternate spellings split by |.'));
   CS.items.forEach(it => {
     const f = el('form', 'inboxitem stack'); f.autocomplete = 'off';
-    f.appendChild(el('p', 'legend', `${it.kind === 'card' ? 'New card' : 'Report'} from ${it.who || 'someone'} · ${fmtWhen(it.at)}`));
+    f.appendChild(el('p', 'legend', `${it.kind === 'card' ? 'New card' : 'Report'} · ${it.who || 'Unknown'} · ${fmtWhen(it.at)}`));
     if (it.kind === 'report') f.appendChild(el('p', 'sub', `“${it.body}”`));
     if (it.src) f.appendChild(el('p', 'legend', `Source: ${it.src}`));
     const ds = el('select'); ds.setAttribute('aria-label', 'Deck'); (CS.decks || []).forEach(d => { const o = el('option', null, d.name); o.value = d.id; if (d.id === it.deck) o.selected = true; ds.appendChild(o); });
     const ks = el('select'); ks.setAttribute('aria-label', 'Card type'); [['text', 'Typed answer'], ['list', 'List, any order'], ['self', 'Say it (self-graded)']].forEach(([k, t]) => { const o = el('option', null, t); o.value = k; if (k === it.card_kind) o.selected = true; ks.appendChild(o); });
     const q = el('textarea'); q.rows = 2; q.value = it.q || ''; q.setAttribute('aria-label', 'Question');
     const a = el('textarea'); a.rows = Math.min(6, Math.max(2, (it.answers || []).length)); a.value = (it.answers || []).join('\n'); a.setAttribute('aria-label', 'Accepted answers');
-    const sh = el('input'); sh.type = 'text'; sh.value = it.kind === 'report' ? (it.show || '') : ''; sh.placeholder = 'Shown answer (optional, defaults to the first answer)'; sh.setAttribute('aria-label', 'Shown answer');
+    const sh = el('input'); sh.type = 'text'; sh.value = it.kind === 'report' ? (it.show || '') : ''; sh.placeholder = 'Display answer (optional)'; sh.setAttribute('aria-label', 'Shown answer');
     const r = el('div', 'row wrap'); r.append(ds, ks); f.append(r, q, a, sh);
     const m = el('p', 'msg'), bar2 = el('div', 'row wrap');
     const ok = el('button', 'btn primary small', it.kind === 'card' ? 'Approve' : 'Save fix'); ok.type = 'submit';
@@ -1729,26 +1723,25 @@ function renderCoachStudy() {
   if (!CS) { card.appendChild(el('p', 'sub', 'Loading…')); loadCoachStudy().then(() => renderCoachStudy()); return box; }
   if (CS.err) { card.appendChild(el('p', 'msg bad', CS.err)); return box; }
   const today = (ST && ST.today) || new Date().toISOString().slice(0, 10);
-  const r1 = el('div', 'row between wrap'); r1.appendChild(el('span', 'sub', CS.open ? 'Open: challengers see the Study tab.' : 'Closed: only you can see the Study tab.'));
+  const r1 = el('div', 'row between wrap'); r1.appendChild(el('span', 'sub', CS.open ? 'Visible to challengers' : 'Hidden from challengers'));
   const seg = el('div', 'seg'); [['Closed', false], ['Open', true]].forEach(([t, on]) => { const b = el('button', null, t); b.type = 'button'; b.setAttribute('aria-pressed', String(CS.open === on)); b.onclick = async () => { await rpc('coach_study_set', { p_pass: coachPass, p_open: on }); await loadCoachStudy(); await refresh(); renderCoachStudy(); }; seg.appendChild(b); });
   r1.appendChild(seg); card.appendChild(r1);
   if ((CS.items || []).length) box.insertBefore(renderInbox(), card);
   // people
   const tw = el('div', 'tablewrap'), tb = el('table', 'prog'), hr = el('tr');
-  ['Who', 'Streak', 'Last 7 days', 'Mastered', 'Due'].forEach(t => hr.appendChild(el('th', null, t)));
+  ['Who', 'Streak', '7 days', 'Mastered', 'Due'].forEach(t => hr.appendChild(el('th', null, t)));
   const th = el('thead'); th.appendChild(hr); tb.appendChild(th); const body = el('tbody');
   CS.people.forEach(p => {
     const s = streakOf(p.days, today), m = dayMap(p.days); let wk = 0, wc = 0;
     for (let i = 0; i < 7; i++) { const x = m[dayAdd(today, -i)]; if (x) { wk += x.n; wc += x.c; } }
     const tr = el('tr');
-    tr.append(el('td', null, p.name + (p.role === 'guest' ? ' (guest)' : '')), el('td', 'num', s.n + (s.today ? ' ✓' : '')), el('td', 'num', wk ? `${wk} · ${Math.round(wc / wk * 100)}%` : '—'), el('td', 'num', `${p.mastered}/${CS.cards}`), el('td', 'num', String(p.due)));
+    tr.append(el('td', null, p.name + (p.role === 'guest' ? ' (guest)' : '')), el('td', 'num', s.n + (s.today ? ' ✓' : '')), el('td', 'num', wk ? `${wk} (${Math.round(wc / wk * 100)}%)` : '—'), el('td', 'num', `${p.mastered}/${CS.cards}`), el('td', 'num', String(p.due)));
     body.appendChild(tr);
   });
   tb.appendChild(body); tw.appendChild(tb); card.appendChild(tw);
-  card.appendChild(el('p', 'legend', `Streak = days in a row with ${DAY_MIN}+ cards (one free miss a week). Last 7 days = cards answered · % right.`));
   // most missed
   if (CS.missed.length) {
-    card.appendChild(el('h3', null, 'Most missed (use these at practice)'));
+    card.appendChild(el('h3', null, 'Most missed'));
     const ol = el('ol', 'sdlist');
     CS.missed.forEach(x => { const li = el('li'); li.append(el('p', null, x.q.split('\n')[0]), el('p', 'legend', `${x.show} · ${x.wrong} ${x.wrong === 1 ? 'miss' : 'misses'} · ${x.who} stuck in box 1`)); ol.appendChild(li); });
     card.appendChild(ol);
@@ -1757,13 +1750,13 @@ function renderCoachStudy() {
   const rf = el('form', 'stack'); rf.autocomplete = 'off';
   const gi = el('input'); gi.type = 'number'; gi.min = 50; gi.max = 100; gi.value = CS.goal; gi.setAttribute('aria-label', 'Team goal percent'); gi.style.width = '90px';
   const rb = el('button', 'btn small', 'Save'); rb.type = 'submit'; const rm = el('p', 'msg');
-  const rr = el('div', 'row wrap'); rr.append(el('span', 'legend', 'Goal % on a deck:'), gi, rb);
+  const rr = el('div', 'row wrap'); rr.append(el('span', 'legend', 'Deck goal (%)'), gi, rb);
   rf.onsubmit = async e => { e.preventDefault(); rb.disabled = true; try { await rpc('coach_study_set', { p_pass: coachPass, p_goal: +gi.value || 80 }); await loadCoachStudy(); rm.className = 'msg'; rm.textContent = 'Saved.'; } catch (err) { rm.className = 'msg bad'; rm.textContent = err.message; } rb.disabled = false; };
   rf.append(el('h3', null, 'Team goal'), rr, rm); card.appendChild(rf);
 
   // showdown maker
   const sc = el('div', 'card'); box.appendChild(sc);
-  sc.append(el('h3', null, 'Make a Weekly Showdown'), el('p', 'sub', 'Pulls questions from the bank: half from what the team misses most, half at random. It lands as a draft in Puzzles, so set it live when you’re ready. Ranked by time, plus a penalty for every miss.'));
+  sc.append(el('h3', null, 'Weekly Showdown'), el('p', 'legend', 'Half from the team’s most-missed cards, half random. Saved as a draft in Puzzles.'));
   const decks = CS.decks || [];
   if (!sdDecks) sdDecks = new Set(decks.filter(d => d.total).map(d => d.id));
   const dw = el('div', 'badges');
@@ -1775,7 +1768,7 @@ function renderCoachStudy() {
   const mk = el('button', 'btn primary', 'Make draft'); mk.type = 'button'; const mm = el('p', 'msg');
   mk.onclick = async () => {
     mk.disabled = true;
-    try { const id = await rpc('coach_make_showdown', { p_pass: coachPass, p_title: ti.value || null, p_decks: sdDecks.size === decks.filter(d => d.total).length ? null : [...sdDecks], p_n: +ni.value || 15, p_penalty: +pi.value }); coachPick = id; coachMode = null; mm.className = 'msg'; mm.textContent = 'Draft made. It’s selected in Puzzles above: Preview it, then set it live.'; await refresh(); window.scrollTo(0, 0); }
+    try { const id = await rpc('coach_make_showdown', { p_pass: coachPass, p_title: ti.value || null, p_decks: sdDecks.size === decks.filter(d => d.total).length ? null : [...sdDecks], p_n: +ni.value || 15, p_penalty: +pi.value }); coachPick = id; coachMode = null; mm.className = 'msg'; mm.textContent = 'Draft saved. Preview it in Puzzles, then set it live.'; await refresh(); window.scrollTo(0, 0); }
     catch (e) { mm.className = 'msg bad'; mm.textContent = e.message; }
     mk.disabled = false;
   };
