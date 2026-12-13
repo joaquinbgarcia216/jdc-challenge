@@ -1488,7 +1488,12 @@ async function startDrill(mode, deck) {
   let cards;
   try { cards = await rpc('study_drill', { p_token: token, p_deck: deck || null, p_extra: mode === 'extra', p_more: mode === 'more', p_weak: mode === 'weak' }); }
   catch (e) { v.replaceChildren(el('p', 'msg bad', e.message)); studyMounted = false; return; }
-  if (!cards || !cards.length) { studyMounted = false; v.replaceChildren(el('p', 'sub', mode === 'deck' ? 'Nothing due in this deck. Check back tomorrow.' : mode === 'weak' ? 'No weak spots.' : 'Nothing to drill.')); const b = el('button', 'btn', 'Back'); b.type = 'button'; b.onclick = () => { studyMounted = false; renderStudy(); }; v.appendChild(b); return; }
+  // A deck with nothing due still drills: new cards from it past the daily 12, then practice reps once every card has been seen.
+  for (const m of mode === 'deck' && (!cards || !cards.length) ? ['more', 'extra'] : []) {
+    try { cards = await rpc('study_drill', { p_token: token, p_deck: deck, p_extra: m === 'extra', p_more: m === 'more', p_weak: false }); } catch (e) { cards = null; }
+    if (cards && cards.length) { mode = m; break; }
+  }
+  if (!cards || !cards.length) { studyMounted = false; v.replaceChildren(el('p', 'sub', mode === 'deck' ? 'Nothing in this deck yet.' : mode === 'weak' ? 'No weak spots.' : 'Nothing to drill.')); const b = el('button', 'btn', 'Back'); b.type = 'button'; b.onclick = () => { studyMounted = false; renderStudy(); }; v.appendChild(b); return; }
   drill = { mode, deck, cards, i: 0, right: 0, done: 0, up: 0, missed: [], state: 'ask', res: null };
   renderDrill(); window.scrollTo(0, 0);
 }
@@ -1500,7 +1505,7 @@ function renderDrill() {
   const box = el('div', 'stack'); box.id = 'drillBox'; v.appendChild(box);
   if (!c) return renderDrillEnd(box);
   const head = el('div', 'row between');
-  head.append(el('span', 'legend', `${D.mode === 'extra' ? 'Extra reps' : D.mode === 'weak' ? 'Weak spots' : D.mode === 'deck' ? deckName(D.deck) : D.mode === 'more' ? 'New cards' : 'Today’s drill'} · ${Math.min(D.i + 1, D.cards.length)}/${D.cards.length}`));
+  head.append(el('span', 'legend', `${D.deck && D.mode !== 'deck' ? deckName(D.deck) + ' · ' : ''}${D.mode === 'extra' ? 'Extra reps' : D.mode === 'weak' ? 'Weak spots' : D.mode === 'deck' ? deckName(D.deck) : D.mode === 'more' ? 'New cards' : 'Today’s drill'} · ${Math.min(D.i + 1, D.cards.length)}/${D.cards.length}`));
   const quit = el('button', 'btn small', 'Stop'); quit.type = 'button'; quit.onclick = () => { if (D.done) { D.i = D.cards.length; renderDrill(); } else endDrill(); };
   head.appendChild(quit);
   box.append(head, bar(D.i / D.cards.length));
