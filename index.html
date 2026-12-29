@@ -541,6 +541,22 @@ form.ans input:disabled { opacity: .5; }
 .check { display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .check input { width: 20px; height: 20px; accent-color: var(--signal); }
 @media (prefers-reduced-motion: reduce) { .eyebrow::before, .shake { animation: none; } * { transition: none !important; } }
+/* Answer sheet */
+@media (max-width: 480px) { .tabs:has(#sheetTab:not([hidden])):has(#coachTab:not([hidden])) { gap: 0; } .tabs:has(#sheetTab:not([hidden])):has(#coachTab:not([hidden])) button { font-size: 11px; letter-spacing: 0; padding-inline: 1px; } }
+.ashead { font: 500 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 10px 0 0; }
+.asrow { display: grid; grid-template-columns: 30px 1fr; gap: 4px 8px; align-items: center; }
+.asrow > b { font: 700 14px var(--mono); color: var(--signal); text-align: right; }
+.asrow input { font-family: var(--body); padding: 10px 12px; }
+.asres { grid-column: 2; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.asrow.ok input, .asrow.ok .asv { border-color: var(--ok); } .asrow.bad input, .asrow.bad .asv { border-color: var(--bad); }
+.asv { border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 15px; overflow-wrap: anywhere; min-width: 0; }
+.asbig { font: 700 26px/1.2 var(--display); overflow-wrap: anywhere; } .asbig.hid { color: var(--muted); }
+.asp { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.asp .who b { white-space: normal; } .asp .who span { font: 15px var(--body); color: var(--ink); overflow-wrap: anywhere; } .asp .who span.none { color: var(--muted); }
+.asmark button[aria-pressed="true"].y { background: var(--ok); color: #10231b; } .asmark button[aria-pressed="true"].n { background: var(--bad); color: #2a0b0b; }
+.asnums { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 4px; }
+.asnums button { border: 1px solid var(--line); background: var(--bg); color: var(--muted); border-radius: 6px; padding: 7px 0; font: 500 12px var(--mono); cursor: pointer; }
+.asnums button.rev { color: var(--ink); border-color: var(--ok); } .asnums button[aria-current="true"] { background: var(--signal); border-color: var(--signal); color: #1a1206; }
 /* Study Hall */
 .studyhero { gap: 14px; }
 .streak { display: flex; align-items: baseline; gap: 8px; }
@@ -627,6 +643,7 @@ button.badge { cursor: pointer; } button.badge.pick.on { border-color: var(--sig
   <section id="v-pick" class="stack" hidden></section>
   <section id="v-today" class="stack" hidden></section>
   <section id="v-study" class="stack" hidden></section>
+  <section id="v-sheet" class="stack" hidden></section>
   <section id="v-ranks" class="stack" hidden></section>
   <section id="v-history" class="stack" hidden></section>
   <section id="v-practice" class="stack" hidden></section>
@@ -635,6 +652,7 @@ button.badge { cursor: pointer; } button.badge.pick.on { border-color: var(--sig
 <nav class="tab-bar" id="tabbar" hidden aria-label="Sections"><div class="tabs" id="tabs">
   <button data-v="today">Today</button>
   <button data-v="study" id="studyTab" hidden>Study</button>
+  <button data-v="sheet" id="sheetTab" hidden>Answers</button>
   <button data-v="ranks">Rankings</button>
   <button data-v="history">History</button>
   <button data-v="practice" id="practiceTab" hidden>Practice</button>
@@ -5018,6 +5036,155 @@ function mountNonogram(card, p, opts = {}) {
   requestAnimationFrame(build);
 }
 
+/* ---------- answer sheet: type in paper answers, coach reveals one question at a time ---------- */
+let SH = null, CSH = null, sheetAt = 0, sheetBusy = false, sheetKey = null, sheetQ = null, sheetMine = false, sheetTimer = null, sheetSig = '';
+const sheetDraftKey = () => 'jdc-sheet-' + SH.id + '-' + (S && S.me);
+async function loadSheet() {
+  if (sheetBusy || !S) return; sheetBusy = true; sheetAt = Date.now();
+  try {
+    const had = SH && SH.id;
+    const [a, c] = await Promise.all([token ? rpc('sheet_state', { p_token: token }) : null, coachPass ? rpc('coach_sheet', { p_pass: coachPass }) : null]);
+    const sig = JSON.stringify([a, c]);
+    if (sig === sheetSig) return;
+    sheetSig = sig; SH = a; CSH = c;
+    if (SH && !had && !coachPass && view === 'today') { view = 'sheet'; window.scrollTo(0, 0); }   // a new sheet opens itself for players
+    route();
+  } catch (e) { /* not set up, or offline: the main refresh reports connection trouble */ }
+  finally { sheetBusy = false; }
+}
+function renderSheet() {
+  const v = $('v-sheet'), coach = coachPass && CSH && !(sheetMine && SH);
+  if (coach) { sheetKey = null; renderCoachSheet(v); return; }
+  if (!SH) { v.replaceChildren(el('p', 'sub', 'Nothing open right now.')); return; }
+  const key = [SH.id, S.me, SH.status, !!SH.submitted_at, SH.status === 'locked' ? SH.reveal + JSON.stringify(SH.results) : ''].join('|');
+  if (sheetKey === key) return;   // don't touch the boxes while someone is typing
+  sheetKey = key; v.replaceChildren();
+  if (coachPass && CSH) v.appendChild(sheetSwitch());
+  v.appendChild(el('h2', null, SH.title));
+  const secs = Object.fromEntries((SH.sections || []).map(x => [x[0], x[1]]));
+  const typing = SH.status === 'open' && !SH.submitted_at;
+  if (typing) {
+    let ans = SH.answers || {};
+    try { const d = JSON.parse(store.get(sheetDraftKey()) || 'null'); if (d) ans = Object.assign({}, ans, d); } catch (e) {}
+    ans = Object.assign({}, ans);
+    if (SH.note) v.appendChild(el('p', 'sub', SH.note));
+    const card = el('form', 'card'); card.autocomplete = 'off';
+    const msg = el('p', 'msg');
+    const send = async submit => {
+      clearTimeout(sheetTimer);
+      const r = await rpc('sheet_save', { p_token: token, p_sheet: SH.id, p_answers: ans, p_submit: !!submit });
+      if (submit) store.set(sheetDraftKey(), null);
+      return r;
+    };
+    const inputs = [];
+    for (let i = 1; i <= SH.n; i++) {
+      if (secs[i]) card.appendChild(el('p', 'ashead', secs[i]));
+      const row = el('label', 'asrow'), inp = el('input'); inp.type = 'text'; inp.value = ans[i] || ''; inp.maxLength = 120;
+      ['autocomplete', 'autocorrect', 'autocapitalize'].forEach(a => inp.setAttribute(a, 'off')); inp.spellcheck = false; inp.enterKeyHint = 'next';
+      inp.setAttribute('aria-label', 'Answer ' + i);
+      inp.oninput = () => {
+        ans[i] = inp.value; store.set(sheetDraftKey(), JSON.stringify(ans));
+        clearTimeout(sheetTimer); sheetTimer = setTimeout(() => send(false).then(() => { msg.className = 'msg'; msg.textContent = 'Saved.'; }).catch(e => { msg.className = 'msg bad'; msg.textContent = e.message; }), 1200);
+      };
+      inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const nx = inputs[i]; if (nx) nx.focus(); } };
+      inputs.push(inp); row.append(el('b', null, String(i)), inp); card.appendChild(row);
+    }
+    card.onsubmit = e => e.preventDefault();
+    const sb = confirmButton('Submit answers', 'Tap again to submit', async () => {
+      try { await send(true); sheetSig = ''; await loadSheet(); } catch (e) { msg.className = 'msg bad'; msg.textContent = e.message; }
+    }, 'primary');
+    sb.classList.remove('small');
+    card.append(msg, sb); v.appendChild(card);
+    return;
+  }
+  if (SH.status === 'open') { v.append(el('p', 'sub', 'Submitted! Hang tight. Joaquin will go through the answers one at a time.')); }
+  else {
+    const R = SH.results || [], wrong = R.filter(x => !x.ok).length;
+    const top = el('div', 'card');
+    if (!R.length) top.appendChild(el('p', 'sub', 'Answers are locked. Joaquin will reveal them one at a time.'));
+    else {
+      const last = R[R.length - 1], i = R.length;
+      top.append(el('p', 'ashead', `Question ${i} of ${SH.n}`));
+      const vd = el('div', 'verdict ' + (last.ok ? 'ok' : 'bad'));
+      vd.append(el('b', null, last.ok ? 'Correct' : 'Mistake'), el('p', 'reveal', last.show), el('p', 'legend', 'You wrote: ' + ((SH.answers || {})[i] || '(blank)')));
+      top.append(vd, el('p', 'sub', `${wrong} ${wrong === 1 ? 'mistake' : 'mistakes'} so far`));
+    }
+    v.appendChild(top);
+  }
+  const list = el('div', 'card');
+  for (let i = 1; i <= SH.n; i++) {
+    if (secs[i]) list.appendChild(el('p', 'ashead', secs[i]));
+    const r = (SH.results || [])[i - 1], row = el('div', 'asrow' + (r && SH.status === 'locked' ? (r.ok ? ' ok' : ' bad') : ''));
+    row.append(el('b', null, String(i)), el('div', 'asv', (SH.answers || {})[i] || '(blank)'));
+    if (r && !r.ok) row.appendChild(el('div', 'asres', 'Answer: ' + r.show));
+    list.appendChild(row);
+  }
+  v.appendChild(list);
+}
+function sheetSwitch() {
+  const seg = el('div', 'seg');
+  [['Coach board', false], ['My answers', true]].forEach(([t, m]) => { const b = el('button', null, t); b.type = 'button'; b.setAttribute('aria-pressed', String(sheetMine === m)); b.onclick = () => { sheetMine = m; sheetKey = null; route(); }; seg.appendChild(b); });
+  return seg;
+}
+function renderCoachSheet(v) {
+  const d = CSH, n = d.n, y = window.scrollY;
+  const act = async (fn, args) => { try { await rpc(fn, Object.assign({ p_pass: coachPass, p_sheet: d.id }, args)); setBanner(''); } catch (e) { setBanner(e.message, true); } sheetSig = ''; while (sheetBusy) await new Promise(r => setTimeout(r, 60)); await loadSheet(); };
+  const btn = (t, cls, fn) => { const b = el('button', 'btn ' + (cls || ''), t); b.type = 'button'; b.onclick = async () => { b.disabled = true; await fn(); b.disabled = false; }; return b; };
+  v.replaceChildren();
+  if (SH) v.appendChild(sheetSwitch());
+  v.appendChild(el('h2', null, d.title));
+  const misses = p => p.ok.filter(x => !x).length, sofar = p => p.ok.slice(0, d.reveal).filter(x => !x).length;
+  // 1. status
+  const st = el('div', 'card');
+  st.appendChild(el('p', 'sub', { draft: 'Hidden. Open it when they are ready to type their answers in.', open: 'Open. They are typing. Lock it when everyone has submitted. Anything typed but not submitted still counts.', locked: 'Locked. Reveal the answers below, one at a time.', closed: 'Finished and hidden from players.' }[d.status]));
+  const sr = el('div', 'row wrap');
+  if (d.status === 'draft') sr.appendChild(btn('Open for answers', 'primary', () => act('coach_sheet_set', { p_status: 'open' })));
+  if (d.status === 'open') sr.appendChild(btn('Lock and start revealing', 'primary', () => act('coach_sheet_set', { p_status: 'locked' })));
+  if (d.status === 'locked') sr.append(btn('Reopen typing', 'small', () => act('coach_sheet_set', { p_status: 'open' })), confirmButton('Finish and hide', 'Tap again to finish', () => act('coach_sheet_set', { p_status: 'closed' })));
+  if (d.status === 'closed') sr.appendChild(btn('Show results again', 'small', () => act('coach_sheet_set', { p_status: 'locked' })));
+  st.appendChild(sr); v.appendChild(st);
+  // 2. one question (hidden while people type, so the answers can't be seen early)
+  if (d.status === 'locked' || d.status === 'closed') {
+    if (sheetQ == null) sheetQ = Math.min(n, d.reveal + 1);
+    const q = sheetQ, shown = q <= d.reveal, card = el('div', 'card');
+    const h = el('div', 'row between wrap'); h.append(el('h3', null, `Question ${q} of ${n}`), el('span', 'chip' + (shown ? ' live' : ''), shown ? 'revealed' : 'not revealed')); card.appendChild(h);
+    card.appendChild(el('p', 'asbig', d.key[q - 1]));
+    d.people.forEach(p => {
+      const row = el('div', 'asp'), who = el('div', 'who'), a = p.answers[q];
+      who.append(el('b', null, p.name), el('span', a ? '' : 'none', a || '(blank)')); row.appendChild(who);
+      const seg = el('div', 'seg asmark');
+      [['Right', true, 'y'], ['Wrong', false, 'n']].forEach(([t, val, c]) => { const b = el('button', c, t); b.type = 'button'; b.setAttribute('aria-pressed', String(p.ok[q - 1] === val)); b.setAttribute('aria-label', `${p.name}: ${t}`); b.onclick = () => { if (p.ok[q - 1] !== val) act('coach_sheet_mark', { p_challenger: p.id, p_i: q, p_ok: val }); }; seg.appendChild(b); });
+      row.appendChild(seg); card.appendChild(row);
+    });
+    const nav = el('div', 'row wrap');
+    const go = k => { sheetQ = Math.max(1, Math.min(n, k)); renderCoachSheet(v); };
+    nav.appendChild(btn('‹ Back', '', async () => go(q - 1)));
+    if (d.status === 'locked' && q === d.reveal + 1) nav.appendChild(btn(`Reveal ${q}`, 'primary', () => act('coach_sheet_set', { p_reveal: q })));
+    else if (d.status === 'locked' && q > d.reveal + 1) nav.appendChild(btn(`Reveal up to ${q}`, 'primary', () => act('coach_sheet_set', { p_reveal: q })));
+    if (q < n) nav.appendChild(btn('Next ›', shown ? 'primary' : '', async () => go(q + 1)));
+    card.appendChild(nav);
+    const nums = el('div', 'asnums');
+    for (let i = 1; i <= n; i++) { const b = el('button', i <= d.reveal ? 'rev' : '', String(i)); b.type = 'button'; b.setAttribute('aria-current', String(i === q)); b.onclick = () => go(i); nums.appendChild(b); }
+    card.appendChild(nums); v.appendChild(card);
+  }
+  // 3. people
+  const pc = el('div', 'card'); pc.appendChild(el('h3', null, 'Everyone'));
+  d.people.forEach(p => {
+    const row = el('div', 'asp'), who = el('div', 'who'), typed = Object.keys(p.answers).length;
+    who.append(el('b', null, p.name + (p.role === 'guest' ? ' (guest)' : '')), el('span', 'none', p.submitted_at ? 'Submitted' : typed ? `Typing, ${typed} of ${n}` : 'Not started'));
+    row.appendChild(who);
+    const rt = el('div', 'pts', d.status === 'draft' || d.status === 'open' || !typed ? '' : d.status === 'locked' && d.reveal < n ? `${sofar(p)} / ${misses(p)}` : String(misses(p)));
+    if (rt.textContent) rt.appendChild(el('small', null, d.status === 'locked' && d.reveal < n ? 'SO FAR / TOTAL' : 'MISTAKES'));
+    if (p.submitted_at && d.status === 'open') { const w = el('div', 'row'); w.append(rt, confirmButton('Let them edit', 'Tap again', () => act('coach_sheet_reset', { p_challenger: p.id }))); row.appendChild(w); } else row.appendChild(rt);
+    pc.appendChild(row);
+  });
+  const foot = el('div', 'row wrap');
+  if (d.status === 'locked' && d.reveal < n) foot.appendChild(confirmButton('Reveal everything', 'Tap again to reveal all', () => act('coach_sheet_set', { p_reveal: n })));
+  foot.appendChild(confirmButton('Clear all answers', 'Deletes everyone’s answers', () => { sheetQ = null; return act('coach_sheet_reset', {}); }, 'danger'));
+  pc.appendChild(foot); v.appendChild(pc);
+  window.scrollTo(0, y);
+}
+
 /* ---------- shell ---------- */
 function watching() { return !!coachPass && store.get('jdc-watch') === '1'; }
 function route() {
@@ -5027,12 +5194,14 @@ function route() {
   $('coachTab').hidden = !coachPass; $('practiceTab').hidden = !coachPass;
   $('studyTab').hidden = !(S && (S.study_open || coachPass));
   if (view === 'study' && $('studyTab').hidden) view = 'today';
+  $('sheetTab').hidden = !(SH || (coachPass && CSH));
+  if (view === 'sheet' && $('sheetTab').hidden) view = 'today';
   const tabsOn = !!S && !needPick && !showLogin;
   $('tabbar').hidden = !tabsOn;
   if (showLogin) view = 'coach';
   if ((view === 'coach' || view === 'practice') && !coachPass && !showLogin) view = 'today';
   const active = !S ? null : showLogin ? 'coach' : needPick ? 'pick' : view;
-  ['pick', 'today', 'study', 'ranks', 'history', 'practice', 'coach'].forEach(k => $('v-' + k).hidden = k !== active);
+  ['pick', 'today', 'study', 'sheet', 'ranks', 'history', 'practice', 'coach'].forEach(k => $('v-' + k).hidden = k !== active);
   $('tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-current', b.dataset.v === (view === 'today' && playing ? 'history' : view) ? 'page' : 'false'));
   const me = S && S.me && people().find(c => c.id === S.me);
   $('meAv').hidden = !me; if (me) { $('meAv').textContent = me.name[0].toUpperCase(); $('meAv').style.background = colorFor(me.id); $('meAv').title = me.name; }
@@ -5041,6 +5210,7 @@ function route() {
   if (active === 'pick' && !(picking && $('pinIn') && !$('v-pick').hidden && $('pinIn').isConnected && people().some(c => c.id === picking))) renderPick();
   if (active === 'today') renderToday();
   if (active === 'study') renderStudy();
+  if (active === 'sheet') renderSheet();
   if (active === 'ranks') renderRanks();
   if (active === 'history') renderHistory();
   if (active === 'coach') renderCoach();
@@ -5081,7 +5251,7 @@ async function refresh() {
 function bootPreview(P) {
   S = { now: new Date().toISOString(), me: null, challengers: [], puzzles: [], results: [], mine: [], practices: [] };
   $('tabbar').hidden = true; setBanner('');
-  ['pick', 'today', 'study', 'ranks', 'history', 'practice', 'coach'].forEach(k => $('v-' + k).hidden = k !== 'today');
+  ['pick', 'today', 'study', 'sheet', 'ranks', 'history', 'practice', 'coach'].forEach(k => $('v-' + k).hidden = k !== 'today');
   const v = $('v-today'); v.replaceChildren();
   const r = el('div', 'row wrap'); r.append(el('span', 'chip live', (TYPE_LABEL[P.type] || P.type) + ' · preview'), el('span', 'legend', 'Exactly how challengers will see it. Nothing is recorded.'));
   v.append(r, el('h2', null, P.title));
@@ -5095,8 +5265,9 @@ function bootPreview(P) {
 if (window.__PREVIEW__) bootPreview(window.__PREVIEW__);
 else {
   setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, POLL_MS);
+  setInterval(() => { if (document.visibilityState === 'visible' && (view === 'sheet' || Date.now() - sheetAt > 10000)) loadSheet(); }, 2500);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
-  refresh();
+  refresh().then(loadSheet);
 }
 })();
 </script>
