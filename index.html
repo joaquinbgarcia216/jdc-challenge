@@ -1142,6 +1142,11 @@ function renderCoach() {
   }
 
   v.appendChild(renderCoachStudy());
+  if (CSH && CSH.status === 'closed') {
+    const ac = el('div', 'card'), ab2 = el('button', 'btn', 'See results'); ab2.type = 'button';
+    ab2.onclick = () => { sheetArch = true; view = 'sheet'; route(); window.scrollTo(0, 0); };
+    ac.append(el('h3', null, 'Archived answer sheet'), el('p', 'sub', CSH.title), ab2); v.appendChild(ac);
+  }
 
   // add puzzle
   const add = el('div', 'card'); add.append(el('h3', null, 'Add a puzzle'), el('p', 'sub', 'Paste a puzzle code from Claude. It arrives as a draft, so nobody sees it until you set it live.'));
@@ -5037,7 +5042,7 @@ function mountNonogram(card, p, opts = {}) {
 }
 
 /* ---------- answer sheet: type in paper answers, coach reveals one question at a time ---------- */
-let SH = null, CSH = null, sheetAt = 0, sheetBusy = false, sheetKey = null, sheetQ = null, sheetMine = false, sheetTimer = null, sheetSig = '';
+let sheetArch = false, SH = null, CSH = null, sheetAt = 0, sheetBusy = false, sheetKey = null, sheetQ = null, sheetMine = false, sheetTimer = null, sheetSig = '';
 const sheetDraftKey = () => 'jdc-sheet-' + SH.id + '-' + (S && S.me);
 async function loadSheet() {
   if (sheetBusy || !S) return; sheetBusy = true; sheetAt = Date.now();
@@ -5136,11 +5141,11 @@ function renderCoachSheet(v) {
   const misses = p => p.ok.filter(x => !x).length, sofar = p => p.ok.slice(0, d.reveal).filter(x => !x).length;
   // 1. status
   const st = el('div', 'card');
-  st.appendChild(el('p', 'sub', { draft: 'Hidden. Open it when they are ready to type their answers in.', open: 'Open. They are typing. Lock it when everyone has submitted. Anything typed but not submitted still counts.', locked: 'Locked. Reveal the answers below, one at a time.', closed: 'Finished and hidden from players.' }[d.status]));
+  st.appendChild(el('p', 'sub', { draft: 'Hidden. Open it when they are ready to type their answers in.', open: 'Open. They are typing. Lock it when everyone has submitted. Anything typed but not submitted still counts.', locked: 'Locked. Reveal the answers below, one at a time.', closed: 'Archived. Only you can see this, from the Coach tab.' }[d.status]));
   const sr = el('div', 'row wrap');
   if (d.status === 'draft') sr.appendChild(btn('Open for answers', 'primary', () => act('coach_sheet_set', { p_status: 'open' })));
   if (d.status === 'open') sr.appendChild(btn('Lock and start revealing', 'primary', () => act('coach_sheet_set', { p_status: 'locked' })));
-  if (d.status === 'locked') sr.append(btn('Reopen typing', 'small', () => act('coach_sheet_set', { p_status: 'open' })), confirmButton('Finish and hide', 'Tap again to finish', () => act('coach_sheet_set', { p_status: 'closed' })));
+  if (d.status === 'locked') sr.append(btn('Reopen typing', 'small', () => act('coach_sheet_set', { p_status: 'open' })), confirmButton('Finish and archive', 'Tap again to archive', () => act('coach_sheet_set', { p_status: 'closed' })));
   if (d.status === 'closed') sr.appendChild(btn('Show results again', 'small', () => act('coach_sheet_set', { p_status: 'locked' })));
   st.appendChild(sr); v.appendChild(st);
   // 2. one question (hidden while people type, so the answers can't be seen early)
@@ -5194,7 +5199,7 @@ function route() {
   $('coachTab').hidden = !coachPass; $('practiceTab').hidden = !coachPass;
   $('studyTab').hidden = !(S && (S.study_open || coachPass));
   if (view === 'study' && $('studyTab').hidden) view = 'today';
-  $('sheetTab').hidden = !(SH || (coachPass && CSH));
+  $('sheetTab').hidden = !(SH || (coachPass && CSH && (CSH.status !== 'closed' || sheetArch)));   // a finished sheet is archived: coach reopens it from the Coach tab
   if (view === 'sheet' && $('sheetTab').hidden) view = 'today';
   const tabsOn = !!S && !needPick && !showLogin;
   $('tabbar').hidden = !tabsOn;
@@ -5216,7 +5221,7 @@ function route() {
   if (active === 'coach') renderCoach();
   if (active === 'practice') renderPractice();
 }
-$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; view = b.dataset.v; playing = null; if (view === 'study' && !drill) { studyMounted = false; loadStudy(true); } route(); window.scrollTo(0, 0); if (view === 'coach' || view === 'practice') refresh(); });
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; view = b.dataset.v; playing = null; if (view !== 'sheet') sheetArch = false; if (view === 'study' && !drill) { studyMounted = false; loadStudy(true); } route(); window.scrollTo(0, 0); if (view === 'coach' || view === 'practice') refresh(); });
 window.addEventListener('hashchange', route);
 $('meAv').addEventListener('click', () => { meOpen = !meOpen; renderMeCard(); });
 
