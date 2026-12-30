@@ -627,6 +627,20 @@ button.badge { cursor: pointer; } button.badge.pick.on { border-color: var(--sig
 .ktcell.won { background: var(--ok-dim); border-color: var(--ok); color: var(--ok); cursor: default; }
 .ktknight { font-size: 26px; line-height: 1; }
 .ktcell:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.rhwrap { width: 100%; max-width: 380px; margin: 4px auto; padding-right: 22px; position: relative; }
+.rhboard { position: relative; width: 100%; aspect-ratio: 1; background: var(--bg); border: 3px solid var(--line); border-radius: 12px; touch-action: none; user-select: none; -webkit-user-select: none; background-clip: padding-box; }
+.rhgrid { position: absolute; inset: 0; background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: calc(100% / 6) calc(100% / 6); opacity: .45; border-radius: 9px; }
+.rhexit { position: absolute; right: -25px; top: calc(100% / 3); height: calc(100% / 6); width: 25px; background: var(--bg); border-block: 3px solid var(--line); display: grid; place-items: center; color: var(--bad); font: 700 16px var(--mono); }
+.rhcar { position: absolute; padding: 3px; border: 0; background: none; cursor: grab; touch-action: none; transition: left .12s ease-out, top .12s ease-out; }
+.rhcar.drag { transition: none; cursor: grabbing; z-index: 2; }
+.rhcar i { display: block; width: 100%; height: 100%; border-radius: 9px; background: var(--c); box-shadow: inset 0 0 0 2px rgba(0,0,0,.22); position: relative; }
+.rhcar i::before { content: ''; position: absolute; border-radius: 4px; background: rgba(10,14,24,.42); }
+.rhcar.h i::before { inset: 20% 24%; } .rhcar.v i::before { inset: 24% 20%; }
+.rhcar.truck.h i::before { inset: 16% 12% 16% 30%; } .rhcar.truck.v i::before { inset: 30% 16% 12% 16%; }
+.rhcar:focus-visible { outline: none; } .rhcar:focus-visible i { outline: 3px solid var(--ink); outline-offset: -1px; }
+.rhcar.drag i { box-shadow: inset 0 0 0 2px var(--ink); }
+.rhcar.out { transition: left .7s ease-in, opacity .3s .5s; opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .rhcar, .rhcar.out { transition: none; } }
 </style>
 </head>
 <body>
@@ -668,7 +682,7 @@ const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 const RANK_PTS = [5, 3, 2, 1];   // 1st..4th on each puzzle
 const FINISH_PTS = 1;            // any later solve
 const POLL_MS = 12000;
-const TYPE_LABEL = { nonogram: 'Nonogram', riddle: 'Riddle', sudoku: 'Sudoku', wordsearch: 'Word search', findit: 'Find it', spotdiff: 'Spot the difference', minesweeper: 'Minesweeper', story: 'Story', logic: 'Logic grid', maze: 'Maze', connections: 'Connections', document: 'Document', slitherlink: 'Slitherlink', magicsquare: 'Magic square', lightup: 'Light Up', tangram: 'Tangram', symmetry: 'Symmetrical', showdown: 'Showdown', knightstour: 'Knight’s tour' };
+const TYPE_LABEL = { nonogram: 'Nonogram', riddle: 'Riddle', sudoku: 'Sudoku', wordsearch: 'Word search', findit: 'Find it', spotdiff: 'Spot the difference', minesweeper: 'Minesweeper', story: 'Story', logic: 'Logic grid', maze: 'Maze', connections: 'Connections', document: 'Document', slitherlink: 'Slitherlink', magicsquare: 'Magic square', lightup: 'Light Up', tangram: 'Tangram', symmetry: 'Symmetrical', showdown: 'Showdown', knightstour: 'Knight’s tour', rushhour: 'Rush Hour' };
 const TRIES_TYPES = new Set(['riddle', 'findit', 'spotdiff', 'minesweeper', 'story', 'logic', 'document', 'magicsquare']);
 const FAIL_WORDS = { minesweeper: ['boom', 'booms'], story: ['fail', 'fails'], maze: ['death', 'deaths'], connections: ['mistake', 'mistakes'], showdown: ['miss', 'misses'] };   // types where attempts are failures, not guesses   // puzzle types where wrong attempts count
 const AV_COLORS = ['#ff9d3c', '#5fd4a0', '#7fb2ff', '#f5c84c', '#ff7eb6', '#b59cff', '#5fd0e0', '#d9925b'];
@@ -940,7 +954,7 @@ function renderToday() {
       };
       g.append(go, gm); card.appendChild(g);
     } else {
-      const mount = { nonogram: mountNonogram, riddle: mountRiddle, sudoku: mountSudoku, wordsearch: mountWordsearch, findit: mountFindit, spotdiff: mountSpotdiff, minesweeper: mountMinesweeper, story: mountStory, logic: mountLogic, maze: mountMaze, connections: mountConnections, document: mountDocument, slitherlink: mountSlitherlink, magicsquare: mountMagicSquare, lightup: mountLightUp, tangram: mountTangram, symmetry: mountSymmetry, showdown: mountShowdown, knightstour: mountKnightsTour }[p.type];
+      const mount = { nonogram: mountNonogram, riddle: mountRiddle, sudoku: mountSudoku, wordsearch: mountWordsearch, findit: mountFindit, spotdiff: mountSpotdiff, minesweeper: mountMinesweeper, story: mountStory, logic: mountLogic, maze: mountMaze, connections: mountConnections, document: mountDocument, slitherlink: mountSlitherlink, magicsquare: mountMagicSquare, lightup: mountLightUp, tangram: mountTangram, symmetry: mountSymmetry, showdown: mountShowdown, knightstour: mountKnightsTour, rushhour: mountRushHour }[p.type];
       if (mount) { const gl = guestCluebook(p); if (gl) card.appendChild(gl); mount(card, p); } else card.appendChild(el('p', 'sub', 'This puzzle type needs an app update. Refresh the page, or tell Joaquin.'));
     }
     const side = el('div', 'card'); side.id = 'todaySide'; v.appendChild(side);
@@ -1321,6 +1335,7 @@ function renderPreview(panel, p) {
   else if (p.type === 'symmetry') mountSymmetry(body, p, { preview: true });
   else if (p.type === 'showdown') mountShowdown(body, p, { preview: true });
   else if (p.type === 'knightstour') mountKnightsTour(body, p, { preview: true });
+  else if (p.type === 'rushhour') mountRushHour(body, p, { preview: true });
   else if (p.type === 'riddle') {
     const cfg = p.config || {};
     if (cfg.brief) body.appendChild(el('p', 'sub', cfg.brief));
@@ -1870,6 +1885,142 @@ function renderCoachStudy() {
     });
   }
   return box;
+}
+
+/* ---------- rush hour ---------- */
+// Slide vehicles along their own lane until the red car (R) reaches the exit on the right of row 3.
+// config.grid is 36 characters, '.' for empty. The server replays every move, so the path must start from config.grid.
+function rhParse(grid) {
+  const by = {};
+  [...String(grid || '')].forEach((ch, i) => { if (ch !== '.') (by[ch] = by[ch] || []).push(i); });
+  return Object.keys(by).sort().map(id => {
+    const c = by[id], h = c[1] - c[0] === 1, r = Math.floor(c[0] / 6), k = c[0] % 6;
+    return { id, h, line: h ? r : k, at: h ? k : r, len: c.length };
+  });
+}
+function rhRange(cars, pos, j) {   // how far car j can slide: [lowest, highest] position
+  const taken = new Set();
+  cars.forEach((c, i) => { if (i !== j) for (let k = 0; k < c.len; k++) taken.add(c.h ? c.line * 6 + pos[i] + k : (pos[i] + k) * 6 + c.line); });
+  const c = cars[j], free = q => !taken.has(c.h ? c.line * 6 + q : q * 6 + c.line);
+  let lo = pos[j], hi = pos[j];
+  while (lo > 0 && free(lo - 1)) lo--;
+  while (hi + c.len < 6 && free(hi + c.len)) hi++;
+  return [lo, hi];
+}
+function mountRushHour(card, p, opts = {}) {
+  const cfg = p.config || {}, cars = rhParse(cfg.grid), red = cars.findIndex(c => c.id === 'R'), start = cars.map(c => c.at);
+  const LK = 'jdc-rh-' + p.id, COLORS = ['#5b8def', '#4fb39a', '#a98be0', '#d9b25b', '#6fb7d9', '#8b95ab', '#c98bb0', '#7f9f5f'];
+  const MAXPATH = 20000;
+  let path = [], count = 0, pos = start.slice(), seen = new Map([[start.join(''), 0]]);
+  let previewDone = false, sending = false, msg = '', armed = false, drag = null, failed = false;
+  const isDone = () => opts.preview ? previewDone : !!solvedState(p, opts);
+  const save = () => { if (!opts.preview) store.set(LK, JSON.stringify({ g: cfg.grid, path, count })); };
+
+  // path drops loops: coming back to a position you've already been in cuts everything since. count is every move made.
+  function step(j, d) {
+    pos[j] += d; path.push([cars[j].id, d]);
+    const key = pos.join('');
+    if (seen.has(key)) { const n = seen.get(key); path.length = n; seen.forEach((v, k) => { if (v > n) seen.delete(k); }); }
+    else seen.set(key, path.length);
+  }
+  if (!opts.preview) {
+    try {
+      const s = JSON.parse(store.get(LK) || 'null');
+      if (s && s.g === cfg.grid && Array.isArray(s.path)) {
+        for (const [id, d] of s.path) {
+          const j = cars.findIndex(c => c.id === id), [lo, hi] = rhRange(cars, pos, j);
+          if (!Number.isInteger(d) || !d || pos[j] + d < lo || pos[j] + d > hi) throw 0;
+          step(j, d);
+        }
+        count = Math.max(path.length, +s.count || 0);
+      }
+    } catch (e) { path = []; count = 0; pos = start.slice(); seen = new Map([[start.join(''), 0]]); }
+  }
+
+  card.appendChild(el('p', 'sub', cfg.brief || 'Get the red car out of the exit on the right. Drag cars and trucks along their own lane. They can’t turn, jump or overlap.'));
+  const wrap = el('div', 'rhwrap'), board = el('div', 'rhboard'); board.setAttribute('role', 'group'); board.setAttribute('aria-label', 'Parking lot, 6 by 6. The exit is on the right of row 3.');
+  const ex = el('div', 'rhexit', '›'); ex.setAttribute('aria-hidden', 'true');
+  board.append(el('div', 'rhgrid'), ex); wrap.appendChild(board); card.appendChild(wrap);
+  const pct = n => (n * 100 / 6) + '%';
+  let ci = 0;
+  const els = cars.map((c, j) => {
+    const b = el('button', 'rhcar ' + (c.h ? 'h' : 'v') + (c.len > 2 ? ' truck' : '')); b.type = 'button';
+    b.style.setProperty('--c', j === red ? 'var(--bad)' : COLORS[ci++ % COLORS.length]);
+    b.style.width = pct(c.h ? c.len : 1); b.style.height = pct(c.h ? 1 : c.len);
+    b.style[c.h ? 'top' : 'left'] = pct(c.line);
+    b.appendChild(el('i'));
+    b.onpointerdown = e => {
+      if (isDone() || sending || drag || (e.button && e.button !== 0)) return;
+      const [lo, hi] = rhRange(cars, pos, j);
+      drag = { j, id: e.pointerId, from: c.h ? e.clientX : e.clientY, cell: board.clientWidth / 6, lo, hi, at: pos[j] };
+      try { b.setPointerCapture(e.pointerId); } catch (x) {}
+      b.classList.add('drag');
+    };
+    b.onpointermove = e => {
+      if (!drag || drag.j !== j || e.pointerId !== drag.id) return;
+      drag.at = Math.max(drag.lo, Math.min(drag.hi, pos[j] + ((c.h ? e.clientX : e.clientY) - drag.from) / drag.cell));
+      b.style[c.h ? 'left' : 'top'] = pct(drag.at);
+    };
+    const end = keep => e => {
+      if (!drag || drag.j !== j || e.pointerId !== drag.id) return;
+      const to = keep ? Math.round(drag.at) : pos[j]; drag = null; b.classList.remove('drag');
+      if (to !== pos[j]) move(j, to - pos[j]); else draw();
+    };
+    b.onpointerup = end(true); b.onpointercancel = end(false); b.onlostpointercapture = end(false);
+    b.onkeydown = e => {
+      const d = (c.h ? { ArrowLeft: -1, ArrowRight: 1 } : { ArrowUp: -1, ArrowDown: 1 })[e.key]; if (!d) return;
+      e.preventDefault(); if (isDone() || sending || drag) return;
+      const [lo, hi] = rhRange(cars, pos, j); if (pos[j] + d >= lo && pos[j] + d <= hi) move(j, d);
+    };
+    board.appendChild(b); return b;
+  });
+  const info = el('div', 'row between wrap'), cnt = el('span', 'legend'), tools = el('div', 'row');
+  const und = el('button', 'btn small', 'Undo'); und.type = 'button'; const rst = el('button', 'btn small', 'Restart'); rst.type = 'button';
+  tools.append(und, rst); info.append(cnt, tools); card.appendChild(info);
+  const status = el('p', 'msg'); status.setAttribute('aria-live', 'polite'); card.appendChild(status);
+  const again = el('button', 'btn', 'Check again'); again.type = 'button'; again.hidden = true; again.onclick = () => finish(); card.appendChild(again);
+  const w = winCard('Red car escaped'); card.appendChild(w.win);
+
+  function move(j, d) {
+    if (path.length >= MAXPATH) { msg = 'That’s a lot of moves. Restart to keep going.'; return draw(); }
+    step(j, d); count++; msg = ''; failed = false; save(); draw();
+    if (pos[red] === 4) finish();
+  }
+  und.onclick = () => {
+    if (!path.length || isDone() || sending) return;
+    seen.delete(pos.join('')); const [id, d] = path.pop(); pos[cars.findIndex(c => c.id === id)] -= d;
+    count++; msg = ''; failed = false; save(); draw();
+  };
+  rst.onclick = () => {
+    if (!path.length || isDone() || sending) return;
+    if (!armed) { armed = true; rst.textContent = 'Sure?'; setTimeout(() => { armed = false; rst.textContent = 'Restart'; }, 3000); return; }
+    armed = false; rst.textContent = 'Restart'; path = []; count = 0; pos = start.slice(); seen = new Map([[start.join(''), 0]]); msg = ''; failed = false; save(); draw();
+  };
+  async function finish() {
+    if (opts.preview) { previewDone = true; return draw(); }
+    if (!S.me || isDone() || sending) return;
+    sending = true; failed = false; draw(); status.className = 'msg wait'; status.textContent = 'Checking…';
+    try { const res = await rpc('submit_solution', { p_token: token, p_puzzle: p.id, p_answer: { moves: path } }); if (!res.correct) { msg = 'The server didn’t accept that. Undo a move and try again.'; failed = true; } }
+    catch (e) { msg = e.message; failed = true; }
+    sending = false; await refresh(); draw();
+  }
+  function draw() {
+    if (drag) return;   // a background refresh must not yank a car out from under a finger
+    const done = isDone();
+    els.forEach((b, j) => {
+      const c = cars[j], out = done && j === red;
+      b.style[c.h ? 'left' : 'top'] = pct(out ? 6 : pos[j]);
+      b.classList.toggle('out', out); b.disabled = done;
+      b.setAttribute('aria-label', `${j === red ? 'Red car' : (c.len > 2 ? 'Truck ' : 'Car ') + c.id}, ${c.h ? 'row' : 'column'} ${c.line + 1}, ${c.h ? 'columns' : 'rows'} ${pos[j] + 1} to ${pos[j] + c.len}`);
+    });
+    cnt.textContent = `${count} ${count === 1 ? 'move' : 'moves'}`;
+    tools.hidden = done; und.disabled = rst.disabled = !path.length;
+    again.hidden = done || sending || !failed;
+    if (!sending) { status.className = 'msg' + (msg ? ' bad' : ''); status.textContent = msg; }
+    w.win.hidden = !done; if (done) fillWin(w, p, opts, previewDone);
+  }
+  card._sync = draw; draw();
+  if (!isDone() && S && S.me && !opts.preview && pos[red] === 4) finish();   // solved, but the check never got through
 }
 
 /* ---------- knight's tour ---------- */
@@ -5261,7 +5412,7 @@ function bootPreview(P) {
   const r = el('div', 'row wrap'); r.append(el('span', 'chip live', (TYPE_LABEL[P.type] || P.type) + ' · preview'), el('span', 'legend', 'Exactly how challengers will see it. Nothing is recorded.'));
   v.append(r, el('h2', null, P.title));
   const card = el('div', 'card'); card.id = 'player'; v.appendChild(card);
-  const mount = { nonogram: mountNonogram, sudoku: mountSudoku, wordsearch: mountWordsearch, findit: mountFindit, spotdiff: mountSpotdiff, minesweeper: mountMinesweeper, story: mountStory, logic: mountLogic, maze: mountMaze, connections: mountConnections, document: mountDocument, slitherlink: mountSlitherlink, magicsquare: mountMagicSquare, lightup: mountLightUp, tangram: mountTangram, symmetry: mountSymmetry, showdown: mountShowdown, knightstour: mountKnightsTour }[P.type];
+  const mount = { nonogram: mountNonogram, sudoku: mountSudoku, wordsearch: mountWordsearch, findit: mountFindit, spotdiff: mountSpotdiff, minesweeper: mountMinesweeper, story: mountStory, logic: mountLogic, maze: mountMaze, connections: mountConnections, document: mountDocument, slitherlink: mountSlitherlink, magicsquare: mountMagicSquare, lightup: mountLightUp, tangram: mountTangram, symmetry: mountSymmetry, showdown: mountShowdown, knightstour: mountKnightsTour, rushhour: mountRushHour }[P.type];
   if (mount) { store.set('jdc-nono-preview-' + P.id, null); const gl = guestCluebook(P, { preview: true }); if (gl) card.appendChild(gl); mount(card, P, { preview: true }); }
   else card.appendChild(el('p', 'sub', 'No preview for this puzzle type yet.'));
   const again = el('button', 'btn small', 'Start over'); again.type = 'button'; again.onclick = () => bootPreview(P);
