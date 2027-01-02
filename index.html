@@ -752,16 +752,19 @@ const isGuest = id => roleOf(id) === 'guest';
 const hintPenaltyMs = pid => { const q = S && (S.puzzles || []).find(x => x.id === pid); return q && q.type === 'document' ? ((q.config || {}).hintPenalty || 120) * 1000 : 0; };
 const showdownPenaltyMs = pid => { const q = (S && (S.puzzles || []).find(x => x.id === pid)) || (C && C.puzzles.find(x => x.id === pid)); return q && q.type === 'showdown' ? ((q.config || {}).penalty == null ? 60 : q.config.penalty) * 1000 : 0; };
 const solveMs = r => ms(r.solved_at) - ms(r.opened_at) + (r.hints || 0) * hintPenaltyMs(r.puzzle_id) + (r.attempts || 0) * showdownPenaltyMs(r.puzzle_id);
+// Tests: a showdown with config.pass (right answers needed) and optional config.limit (minutes). Pass or fail, no places, no season points.
+const testOf = pid => { const q = (S && (S.puzzles || []).find(x => x.id === pid)) || (C && C.puzzles.find(x => x.id === pid)); const c = q && q.type === 'showdown' && q.config; return c && c.pass ? { pass: c.pass, limit: c.limit || 0, n: (c.questions || []).length } : null; };
+const testPassed = (t, r) => !!r.solved_at && t.n - (r.attempts || 0) >= t.pass && (!t.limit || ms(r.solved_at) - ms(r.opened_at) <= t.limit * 60000);
 // group: 'challenger' (default, the official board), 'guest', or 'all'. Places and points go only to people in the group.
 function standings(pid, src, group) {
   const rows = (src || S.results).filter(r => r.puzzle_id === pid);
   const inGroup = id => group === 'all' || (group === 'guest') === isGuest(id);
-  let place = 0;
+  let place = 0; const test = testOf(pid);
   // Ranked by solve time (opened → solved); ties go to whoever finished first.
   const took = solveMs;
   const solved = rows.filter(r => r.solved_at).sort((a, b) => took(a) - took(b) || ms(a.solved_at) - ms(b.solved_at)).map(r => {
     const id = r.challenger_id;
-    if (!inGroup(id)) return { r, id, guest: isGuest(id), out: true, place: null, pts: 0 };
+    if (test || !inGroup(id)) return { r, id, guest: isGuest(id), out: true, place: null, pts: 0 };
     place++; return { r, id, guest: isGuest(id), place, pts: place <= RANK_PTS.length ? RANK_PTS[place - 1] : FINISH_PTS };
   });
   const trying = rows.filter(r => !r.solved_at).sort((a, b) => b.attempts - a.attempts).map(r => ({ r, id: r.challenger_id, guest: isGuest(r.challenger_id) }));
@@ -789,7 +792,7 @@ function personRow(rank, p, line, ptsText, ptsLabel) {
 }
 function standingsList(p, showTrying) {
   const { solved, trying } = standings(p.id);
-  const ul = el('ul', 'list'), rows = [];
+  const ul = el('ul', 'list'), rows = [], test = testOf(p.id);
   solved.forEach(x => {
     const bits = ['took ' + fmtDur(solveMs(x.r))];
     if (x.r.hints) bits.push(`${x.r.hints} ${x.r.hints === 1 ? 'hint' : 'hints'}`);
@@ -797,7 +800,7 @@ function standingsList(p, showTrying) {
     else if (TRIES_TYPES.has(p.type)) bits.push(`${x.r.attempts + 1} ${x.r.attempts ? 'tries' : 'try'}`);
     if (x.r.hint_used) bits.push('hint');
     if (x.guest) bits.unshift('guest');
-    const li = personRow(x.place, personOf(x.id), bits.join(' · '), x.place ? '+' + x.pts : '', x.place ? 'PTS' : '');
+    const li = personRow(x.place, personOf(x.id), bits.join(' · '), test ? `${test.n - x.r.attempts}/${test.n}` : x.place ? '+' + x.pts : '', test ? (testPassed(test, x.r) ? 'PASS' : 'NOT YET') : x.place ? 'PTS' : '');
     if (x.place && x.place <= RANK_PTS.length) li.dataset.keep = '1';   // the point-scoring places always show
     rows.push(li);
   });
@@ -944,7 +947,9 @@ function renderToday() {
     if (!started) {
       const g = el('div', 'gate');
       g.append(el('div', 'big', 'Ready?'), el('p', 'sub', 'Your clock starts when you tap Start and stops when you solve it. It keeps running if you close the app, so start when you have time.'));
-      const go = el('button', 'btn primary', 'Start puzzle'); go.type = 'button';
+      const test = testOf(p.id);
+      if (test) g.lastChild.textContent = `${test.n} questions, one shot each. Pass: ${test.pass}/${test.n}${test.limit ? ` in ${test.limit} minutes` : ''}. No season points. Your clock starts when you tap Start and keeps running if you close the app.`;
+      const go = el('button', 'btn primary', test ? 'Start test' : 'Start puzzle'); go.type = 'button';
       const gm = el('p', 'msg');
       go.onclick = async () => {
         go.disabled = true; gm.className = 'msg wait'; gm.textContent = 'Starting…';
@@ -962,7 +967,7 @@ function renderToday() {
   renderAnnouncement();
   const side = $('todaySide');
   const { solved, trying } = standings(p.id);
-  const head = el('div', 'row between'); head.append(el('h3', null, 'Fastest solves'), el('span', 'legend', `${solved.length} solved · ${trying.length} working`));
+  const head = el('div', 'row between'); head.append(el('h3', null, testOf(p.id) ? 'Results' : 'Fastest solves'), el('span', 'legend', `${solved.length} ${testOf(p.id) ? 'done' : 'solved'} · ${trying.length} working`));
   side.replaceChildren(head, standingsList(p, true));
   const pl = $('player'); if (pl && pl._sync) pl._sync();
 }
@@ -1722,6 +1727,7 @@ function mountShowdown(card, p, opts = {}) {
     }).catch(e => wrap.appendChild(el('p', 'msg bad', e.message)));
     return;
   }
+  const test = testOf(p.id);
   let busy = false, flash = null, review = null;
   const found = () => { const m = mineFor(p.id); return m && m.found && !Array.isArray(m.found) ? m.found : {}; };
   function draw() {
@@ -1730,13 +1736,14 @@ function mountShowdown(card, p, opts = {}) {
     const r = S.me ? resultFor(p.id, S.me) : null;
     wrap.replaceChildren();
     const dots = el('div', 'sddots'); Q.forEach((_, k) => dots.appendChild(el('i', f[k] ? (f[k].ok ? 'ok' : 'bad') : k === i ? 'now' : '')));
-    wrap.append(el('p', 'legend', `${answered}/${n} answered · ${misses} ${misses === 1 ? 'miss' : 'misses'} (+${fmtDur(misses * pen * 1000)})`), dots);
-    if (flash && i >= 0) { wrap.appendChild(el('p', 'msg' + (flash.ok ? '' : ' bad'), flash.ok ? 'Right.' : `Miss. +${pen}s.`)); if (flash.ok) wrap.lastChild.style.color = 'var(--ok)'; }
+    wrap.append(el('p', 'legend', `${answered}/${n} answered · ${misses} ${misses === 1 ? 'miss' : 'misses'}${test ? ` · pass is ${test.pass}/${n}${test.limit ? ` in ${test.limit} min` : ''}` : ` (+${fmtDur(misses * pen * 1000)})`}`), dots);
+    if (flash && i >= 0) { wrap.appendChild(el('p', 'msg' + (flash.ok ? '' : ' bad'), flash.ok ? 'Right.' : test ? 'Miss.' : `Miss. +${pen}s.`)); if (flash.ok) wrap.lastChild.style.color = 'var(--ok)'; }
     if (i < 0 || (r && r.solved_at)) {
       const me = standings(p.id).solved.find(x => x.id === S.me);
-      const w = winCard('Showdown done');
-      w.txt.textContent = `${n - misses}/${n} right. ` + (me && me.place ? `You’re ${ordinal(me.place)} so far (${me.pts} ${me.pts === 1 ? 'point' : 'points'}).` : '');
-      if (r && r.solved_at) w.stamp.textContent = `${fmtDur(ms(r.solved_at) - ms(r.opened_at))} + ${fmtDur(misses * pen * 1000)} penalty = ${fmtDur(solveMs(r))}`;
+      const passed = test && r && testPassed(test, r), late = test && test.limit && r && r.solved_at && ms(r.solved_at) - ms(r.opened_at) > test.limit * 60000;
+      const w = winCard(test ? (passed ? 'Passed' : 'Not a pass') : 'Showdown done');
+      w.txt.textContent = `${n - misses}/${n} right. ` + (test ? (passed ? 'This one’s done.' : `You needed ${test.pass}${late ? ` in ${test.limit} minutes` : ''}. Joaquin can accept an answer the checker was too strict on.`) : me && me.place ? `You’re ${ordinal(me.place)} so far (${me.pts} ${me.pts === 1 ? 'point' : 'points'}).` : '');
+      if (r && r.solved_at) w.stamp.textContent = test ? fmtDur(ms(r.solved_at) - ms(r.opened_at)) : `${fmtDur(ms(r.solved_at) - ms(r.opened_at))} + ${fmtDur(misses * pen * 1000)} penalty = ${fmtDur(solveMs(r))}`;
       wrap.appendChild(w.win);
       if (!review) { review = 'loading'; rpc('showdown_review', { p_token: token, p_puzzle: p.id }).then(a => { review = a; draw(); }).catch(() => { review = null; }); }
       if (Array.isArray(review)) {
